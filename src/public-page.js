@@ -5,6 +5,7 @@
 // Кнопки ведут не прямо на Google/Яндекс/2ГИС, а через /go/... — так мы считаем клики,
 // после чего сразу перенаправляем посетителя на нужную площадку.
 
+import { EXTRA_LINKS } from "./extra-links.js";
 import { db } from "./supabase.js";
 import { logEvent, sourceFrom, isBot } from "./analytics.js";
 import { guestOf, vipOn } from "./guests.js";
@@ -89,23 +90,13 @@ const BUSINESS_COLUMNS =
   "discount_code,discount_text,paid_until,theme,design,extra_links,rating_first,moment," +
   "catalog_visible,app_button,modules,pay_on,wifi_name,wifi_password," + BONUS_COLUMNS;
 
-// Ссылки заведения под кнопками отзывов (миграция 020): меню, каталог, услуги…
-// Значки — тонкие линии в цвете текста темы, чтобы не спорить с логотипами площадок
 const LINK_ICON = (d) =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-export const EXTRA_LINKS = {
-  menu: { label: "Меню", icon: LINK_ICON("M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 21V3c-2.2 1.2-3.5 3.6-3.5 6.5V13H17") },
-  catalog: { label: "Каталог", icon: LINK_ICON("M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z") },
-  services: { label: "Услуги и цены", icon: LINK_ICON("M3 12.5V4h8.5L21 13.5 13.5 21zM7.5 8h.01") },
-  booking: { label: "Онлайн-запись", icon: LINK_ICON("M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h3") },
-  delivery: { label: "Доставка", icon: LINK_ICON("M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2") },
-  site: { label: "Наш сайт", icon: LINK_ICON("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z") },
-  // Деньги идут напрямую заведению / официанту через их сервис (чаевые, СБП банка) — мы только даём кнопку
-  tips: { label: "Оставить чаевые", icon: LINK_ICON("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM10.5 7.5h2.6a2.3 2.3 0 0 1 0 4.6h-2.6zM10.5 7.5v9M9 14.3h4.5") },
-  pay: { label: "Оплатить счёт", icon: LINK_ICON("M3 7h18v11H3zM3 11h18M7 15h3") },
-  custom: { label: "Ссылка", icon: LINK_ICON("M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1") }
-};
 
+function extraLinkIcon(link) {
+  const key = link.type === "custom" && link.icon ? link.icon : link.type;
+  return LINK_ICON((Object.hasOwn(EXTRA_LINKS, key) ? EXTRA_LINKS[key] : EXTRA_LINKS.custom).path);
+}
 // «Сейчас у нас» (миграция 025): новость, событие или акция заведения — в даты показа (МСК, включительно)
 function momentBlock(business, now = Date.now()) {
   if (!has(business, "moment")) return "";
@@ -144,7 +135,7 @@ function extraLinksBlock(business, top = false) {
       const kind = EXTRA_LINKS[l.type] || EXTRA_LINKS.custom;
       return `
         <a class="xlink" href="${escapeHtml(l.url)}"${l.own ? "" : ` target="_blank" rel="noopener nofollow"`}>
-          <span class="xlink-icon">${kind.icon}</span>
+          <span class="xlink-icon">${extraLinkIcon(l)}</span>
           <span class="xlink-label">${escapeHtml(l.label || kind.label)}</span>
         </a>`;
     })
@@ -222,7 +213,7 @@ function hubBlock(business, { service = "", points = "", applyBonus = "", demo =
     }
     return `
       <a class="${cls}" href="${escapeHtml(l.url)}"${target(l)}>
-        <span class="hub-ico">${(EXTRA_LINKS[l.type] || EXTRA_LINKS.custom).icon}</span>
+        <span class="hub-ico">${extraLinkIcon(l)}</span>
         <span class="hub-label">${label(l)}</span>${big || l.own ? HUB_GO : HUB_OUT}
       </a>`;
   };

@@ -8,7 +8,8 @@
 import { db } from "./supabase.js";
 import { html, esc, notFound, TOKEN_RE } from "./stats-page.js";
 import { cleanMoment, cleanBonus, cleanExtraLinks, EXTRA_LINK_MAX } from "./admin-api.js";
-import { BONUS_COLUMNS, EXTRA_LINKS } from "./public-page.js";
+import { BONUS_COLUMNS } from "./public-page.js";
+import { EXTRA_LINKS } from "./extra-links.js";
 import { WHEEL_MAX, WHEEL_RECOMMENDED, WHEEL_ICONS, WHEEL_TONES } from "./bonus.js";
 import { cleanWifi, WIFI_COLUMNS } from "./wifi.js";
 import { saveMedia } from "./media.js";
@@ -212,7 +213,7 @@ function linkFields(form) {
     const url = String(form.get(`u${i}`) || "").trim();
     const label = String(form.get(`t${i}`) || "").trim();
     if (!url && !label) continue;
-    list.push({ type: String(form.get(`k${i}`) || "custom"), url, label });
+    list.push({ type: String(form.get(`k${i}`) || "custom"), url, label, icon: String(form.get(`icon${i}`) || "") });
   }
   return list;
 }
@@ -437,6 +438,7 @@ function linksSection(b, hidden, msg) {
       .join("");
     return `<div class="set-link">
       <select name="k${i}" aria-label="Кнопка ${i + 1}">${options}</select>
+      ${l.icon ? `<input type="hidden" name="icon${i}" value="${esc(l.icon)}">` : ""}
       <input name="u${i}" type="url" inputmode="url" value="${esc(l.url || "")}" placeholder="https://…" aria-label="Адрес ${i + 1}">
       <input name="t${i}" maxlength="30" value="${esc(l.label || "")}" placeholder="Подпись (необязательно)" aria-label="Подпись ${i + 1}">
     </div>`;

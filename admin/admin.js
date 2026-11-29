@@ -1971,6 +1971,25 @@ function xlinkRow(link = {}) {
   label.type = "text";
   label.maxLength = 30;
   label.value = link.label || "";
+  const icons = state.config.extraLinkIcons || {};
+  const picker = el("label", "xlink-icon-picker");
+  const icon = el("select", "xlink-icon");
+  icon.setAttribute("aria-label", "Значок кнопки");
+  icon.add(new Option("Значок: ссылка", ""));
+  for (const [key, preset] of Object.entries(icons)) {
+    if (key !== "custom") icon.add(new Option(preset.label, key));
+  }
+  icon.value = Object.hasOwn(icons, link.icon) && link.icon !== "custom" ? link.icon : "";
+  const svgNS = "http://www.w3.org/2000/svg";
+  const preview = document.createElementNS(svgNS, "svg");
+  preview.setAttribute("viewBox", "0 0 24 24");
+  preview.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(svgNS, "path");
+  preview.append(path);
+  picker.append(preview, icon);
+  const showIcon = () => path.setAttribute("d", (icons[icon.value] || icons.custom)?.path || "");
+  icon.addEventListener("change", showIcon);
+  showIcon();
   const url = el("input", "xlink-url");
   url.type = "url";
   url.placeholder = "https://…";
@@ -1978,6 +1997,7 @@ function xlinkRow(link = {}) {
   // Подпись можно задать любой кнопке («Меню» → «Услуги», «Меню бар»); пусто — стандартное название типа
   const showLabel = () => {
     label.placeholder = type.value === "custom" ? "Подпись кнопки" : `Подпись: ${XLINK_TYPES[type.value]}`;
+    picker.hidden = type.value !== "custom" || !icons.custom;
   };
   type.addEventListener("change", showLabel);
   showLabel();
@@ -1988,7 +2008,7 @@ function xlinkRow(link = {}) {
     row.remove();
     updateXlinkAdd();
   });
-  row.append(type, label, url, remove);
+  row.append(type, label, picker, url, remove);
   return row;
 }
 
@@ -2003,6 +2023,8 @@ function readXlinks() {
       const link = { type, url: row.querySelector(".xlink-url").value.trim() };
       const label = row.querySelector(".xlink-label").value.trim();
       if (label || type === "custom") link.label = label;
+      const icon = row.querySelector(".xlink-icon").value;
+      if (type === "custom" && icon) link.icon = icon;
       return link;
     })
     .filter((link) => link.url || link.label);

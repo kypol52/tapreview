@@ -64,6 +64,7 @@ import { cleanPoints, PointsError } from "./points.js";
 import { cleanWifi, WifiError } from "./wifi.js";
 import { aiConfigured, monthUsage, aiPing } from "./ai.js";
 import { loadMenu, saveMenuText, menuToText, MenuError } from "./menu.js";
+import { EXTRA_LINKS } from "./extra-links.js";
 
 // Баллы: ошибка проверки — понятный ответ 400
 function pointsFields(input) {
@@ -100,7 +101,6 @@ const ADMIN_COLUMNS =
   "catalog_visible,catalog_since,catalog_consent_at,description,city,photos,app_button,lat,lon," +
   "created_at,updated_at";
 
-const EXTRA_LINK_TYPES = ["menu", "catalog", "services", "booking", "delivery", "site", "tips", "pay", "custom"];
 const EXTRA_LINK_MAX = 6;
 
 const GROUP_COLUMNS = "id,slug,name,tagline,logo_url,business_ids,is_active,created_at,updated_at";
@@ -139,7 +139,8 @@ export async function handleApi(request, env, url) {
         authMode: localAuthEnabled(env) ? "local" : "supabase",
         supabaseUrl: env.SUPABASE_URL,
         publishableKey: env.SUPABASE_PUBLISHABLE_KEY,
-        publicBaseUrl: env.PUBLIC_BASE_URL || url.origin
+        publicBaseUrl: env.PUBLIC_BASE_URL || url.origin,
+        extraLinkIcons: EXTRA_LINKS
       });
     }
 
@@ -825,12 +826,17 @@ function cleanExtraLinks(value) {
   const links = Array.isArray(value) ? value : [];
   if (links.length > EXTRA_LINK_MAX) throw new HttpError(400, `Ссылки заведения: не больше ${EXTRA_LINK_MAX}`);
   return links.map((link, i) => {
-    const type = EXTRA_LINK_TYPES.includes(link && link.type) ? link.type : "custom";
+    const type = typeof link?.type === "string" && Object.hasOwn(EXTRA_LINKS, link.type) ? link.type : "custom";
     const url = cleanUrl(link && link.url, `«${i + 1}» (меню, каталог…)`);
     if (!url) throw new HttpError(400, `Ссылка заведения ${i + 1}: вставьте адрес или удалите строку`);
     const label = cleanText(link && link.label, 30, `Подпись ссылки ${i + 1}`);
     if (type === "custom" && !label) throw new HttpError(400, `Ссылка заведения ${i + 1}: напишите подпись кнопки`);
-    return label ? { type, url, label } : { type, url };
+    const icon = link?.icon;
+    return {
+      type, url,
+      ...(label ? { label } : {}),
+      ...(type === "custom" && typeof icon === "string" && icon !== "custom" && Object.hasOwn(EXTRA_LINKS, icon) ? { icon } : {})
+    };
   });
 }
 

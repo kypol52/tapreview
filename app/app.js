@@ -748,9 +748,11 @@ async function placeView(slug) {
         p.links.length
           ? h("div", { class: "info-row" },
               h("div", { class: "links", style: "width:100%" },
-                p.links.map((l) =>
-                  h("button", { class: "link-btn", onclick: () => openLink(l.url) }, icon(I.links[l.type] || I.links.custom), h("span", null, l.label || LINK_LABELS[l.type] || "Ссылка"))
-                )
+                p.links.map((l) => {
+                  const key = l.type === "custom" && l.icon ? l.icon : l.type;
+                  const paths = Object.hasOwn(I.links, key) ? I.links[key] : I.links.custom;
+                  return h("button", { class: "link-btn", onclick: () => openLink(l.url) }, icon(paths), h("span", null, l.label || LINK_LABELS[l.type] || "Ссылка"));
+                })
               )
             )
           : null

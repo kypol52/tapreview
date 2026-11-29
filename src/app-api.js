@@ -476,7 +476,10 @@ async function place(request, env, slug, url) {
   }
   const isOwner = owned.includes(b.id);
   const voted = await votedSet(env, user, page.rows);
-  const links =(Array.isArray(b.extra_links) ? b.extra_links : []).map((l) => ({ type: l.type, url: l.url, label: l.label || null }));
+  const links = (Array.isArray(b.extra_links) ? b.extra_links : []).map((l) => ({
+    type: l.type, url: l.url, label: l.label || null,
+    ...(l.type === "custom" && l.icon ? { icon: l.icon } : {})
+  }));
   return json({
     place: {
       slug: b.slug,

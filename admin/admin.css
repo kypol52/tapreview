@@ -556,6 +556,8 @@ input[type="color"]:disabled { opacity: 0.4; }
 .xlink-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .xlink-row .xlink-type { width: 150px; flex: none; }
 .xlink-row .xlink-label { width: 150px; flex: none; }
+.xlink-icon-picker:not([hidden]) { display: flex; align-items: center; gap: 6px; }
+.xlink-icon-picker svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .xlink-row .xlink-url { flex: 1; min-width: 160px; }
 .xlinks-box .field-hint { margin: 0 0 10px; }
 .prize-share { min-width: 58px; font-size: 13px; font-weight: 600; color: var(--muted); text-align: right; white-space: nowrap; }
