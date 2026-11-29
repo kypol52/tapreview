@@ -1,6 +1,11 @@
 export const SERVICE_DEMOS = {
   beauty: {
     business: {name: "Студия «Линия»", category: "beauty"},
+    links: [
+      ["tips", "tips", "Чаевые мастеру"],
+      ["services", "services", "Услуги и цены"],
+      ["masters", "custom", "Мастера и отзывы"],
+    ],
     services: [
       ["Маникюр с покрытием", "1 900 ₽", "90 мин", "Маникюр, снятие и однотонное покрытие."],
       ["Педикюр", "2 400 ₽", "90 мин", "Обработка стоп и ногтей с покрытием."],
@@ -45,6 +50,13 @@ export const SERVICE_DEMOS = {
   },
   massage: {
     business: {name: "Массажный салон «Тишина»", category: "massage", tagline: "Массажный салон"},
+    links: [
+      ["services", "services", "Услуги и цены"],
+      ["booking", "booking", "Онлайн-запись"],
+      ["masters", "custom", "Мастера и отзывы"],
+      ["admin", "custom", "Вызвать администратора"],
+      ["more", "custom", "Сертификаты и абонементы"],
+    ],
     services: [
       ["Расслабляющий массаж", "2 800 ₽", "60 мин", "Спокойный сеанс с мягкой интенсивностью."],
       ["Массаж шеи и плеч", "1 700 ₽", "30 мин", "Короткий сеанс с акцентом на плечи и шею."],
@@ -62,18 +74,6 @@ export const SERVICE_DEMOS = {
     amount: "2 800 ₽"
   }
 };
-
-export const SERVICE_LINKS = [
-  ["services", "services", "Услуги и цены"],
-  ["booking", "booking", "Онлайн-запись"],
-  ["masters", "custom", "Мастера и отзывы"],
-  ["portfolio", "catalog", "Портфолио"],
-  ["admin", "custom", "Вызвать администратора"],
-  ["drinks", "custom", "Заказать напиток"],
-  ["visits", "custom", "Мои визиты"],
-  ["more", "custom", "Уход, сертификаты и абонементы"],
-  ["tips", "tips", "Чаевые мастеру"]
-];
 
 export const SERVICE_DEMO_CSS = `
   .demo-list, .demo-form { display: grid; gap: 10px; text-align: left; margin-top: 18px; }
@@ -107,7 +107,7 @@ export const SERVICE_BOOKING_SCRIPT = `(() => {
   refresh();
 })();`;
 
-export function serviceDemoContent(action, profile, url, {href, path}, esc) {
+export function serviceDemoContent(action, profile, url, {href, path, themeField}, esc) {
   const link = (target, label, params) => `<a class="rate-public" href="${esc(href(target, params))}">${esc(label)}</a>`;
   const list = (items) => `<div class="demo-list">${items.join("")}</div>`;
   const item = (title, detail, controls = "", photo = "") => `<article class="demo-item">${photo}<h2>${esc(title)}</h2>${detail ? `<p>${esc(detail)}</p>` : ""}${controls}</article>`;
@@ -124,7 +124,7 @@ export function serviceDemoContent(action, profile, url, {href, path}, esc) {
   };
   const select = (key, title, values, selected = null) => `<div class="demo-field"><label for="demo-${key}">${esc(title)}</label><select id="demo-${key}" name="${key}" required>${values.map(([value, label, allowed]) => `<option value="${value}"${value === selected ? " selected" : ""}${allowed ? ` data-services="${allowed.join(",")}"` : ""}>${esc(label)}</option>`).join("")}</select></div>`;
   const hidden = (key, value) => `<input type="hidden" name="${key}" value="${esc(value)}">`;
-  const form = (fields, button) => `<form class="demo-form" action="${path}" method="get">${hidden("example", action)}${hidden("done", "1")}${fields}<button class="fb-send" type="submit">${esc(button)}</button></form>`;
+  const form = (fields, button) => `<form class="demo-form" action="${path}" method="get">${themeField}${hidden("example", action)}${hidden("done", "1")}${fields}<button class="fb-send" type="submit">${esc(button)}</button></form>`;
   const done = url.searchParams.get("done") === "1";
   const notice = (line) => `<p class="lead">${esc(line)}</p>`;
   const choices = (values) => values.map((label, i) => [i, label]);
@@ -140,10 +140,11 @@ export function serviceDemoContent(action, profile, url, {href, path}, esc) {
       return ["Услуги и цены", list(services.map(([name, price, time, text], i) => item(name, `${price} · ${time}. ${text}`, link("booking", "Записаться", {service: i}))))];
     case "masters": {
       const cards = masters.map((m, i) => {
-        const portfolioLink = link("portfolio", isBarber ? "Портфолио" : "Работы мастера", {master: i});
-        const controls = isBarber
-          ? `<div class="demo-actions">${portfolioLink}${link("master-review", "Оценить мастера", {subject: i})}</div>`
-          : portfolioLink + " · " + link("booking", "Записаться к мастеру", {master: i});
+        const controls = `<div class="demo-actions">
+          ${link("portfolio", "Портфолио", {master: i})}
+          ${link("master-review", "Оценить мастера", {subject: i})}
+          ${isBarber ? "" : link("booking", "Записаться к мастеру", {master: i})}
+        </div>`;
         return item(m.name, `${m.detail}. Пример отзыва: ${m.review}`, controls, photo(m.photo, `Демо-портрет мастера · ${m.name}`, true));
       });
       return [isBarber ? "Мастера" : "Мастера и отзывы", list(cards)];
@@ -201,8 +202,21 @@ export function serviceDemoContent(action, profile, url, {href, path}, esc) {
     }
     case "visits":
       return ["Мои визиты", list([item("История посещений", profile.history[0], link("repeat", isBarber ? "Повторить стрижку" : "Повторная запись")), item("Лист ожидания", "Выберите услугу и удобное время.", link("waitlist", "Встать в лист ожидания")), item("Абонемент", profile.pass, link("passes", "Доступные пакеты")), ...(isBarber ? [item("Напоминание о стрижке", "Выберите, через сколько недель напомнить о записи.", link("remind", "Настроить напоминание")), item("Штампы и бонусы", "У вас 3 из 5 штампов.", link("points", "Открыть код для кассы"))] : [])])];
-    case "more":
-      return ["Уход и подарки", list([item("Рекомендации по уходу", "Советы после процедуры и подбор средств.", link("care", "Посмотреть рекомендации")), item("Магазин средств", "Примеры товаров, доступных в салоне.", link("products", "Выбрать средство")), item("Подарочный сертификат", "Выберите номинал.", link("certificates", "Купить в демо")), item("Абонементы", "Доступные пакеты и остаток посещений.", link("passes", "Посмотреть пакеты")), ...(isBarber ? [item("Подбор стрижки", "Сравните формы и выберите референс.", link("fit", "Подобрать стрижку")), item("Новости барбершопа", "В субботу — день консультаций по укладке.", link("booking", "Выбрать время"))] : [])])];
+    case "more": {
+      const massage = profile.business.category === "massage";
+      return [massage ? "Сертификаты и абонементы" : "Уход и подарки", list([
+        ...(massage ? [] : [
+          item("Рекомендации по уходу", "Советы после процедуры и подбор средств.", link("care", "Посмотреть рекомендации")),
+          item("Магазин средств", "Примеры товаров, доступных в салоне.", link("products", "Выбрать средство"))
+        ]),
+        item("Подарочный сертификат", "Выберите номинал.", link("certificates", "Купить в демо")),
+        item("Абонементы", "Доступные пакеты и остаток посещений.", link("passes", "Посмотреть пакеты")),
+        ...(isBarber ? [
+          item("Подбор стрижки", "Сравните формы и выберите референс.", link("fit", "Подобрать стрижку")),
+          item("Новости барбершопа", "В субботу — день консультаций по укладке.", link("booking", "Выбрать время"))
+        ] : [])
+      ])];
+    }
     case "care":
       return ["Рекомендации по уходу", profile.care.map(notice).join("") + link("products", "Подобрать домашний уход")];
     case "products":

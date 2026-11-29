@@ -21,7 +21,7 @@ import { pointsBlock, POINTS_CSS } from "./points.js";
 import { hasMenu } from "./menu.js";
 import { tapOf, tapDetails, tapCookie } from "./tap.js";
 import { wifiItem, wifiVisible, WIFI_CSS, WIFI_SCRIPT } from "./wifi.js";
-import { SERVICE_DEMOS, SERVICE_LINKS, SERVICE_DEMO_CSS, SERVICE_BOOKING_SCRIPT, serviceDemoContent } from "./guest-demo-services.js";
+import { SERVICE_DEMOS, SERVICE_DEMO_CSS, SERVICE_BOOKING_SCRIPT, serviceDemoContent } from "./guest-demo-services.js";
 
 const SLUG_RE = /^[A-Za-z0-9_-]{3,64}$/;
 const COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
@@ -243,16 +243,50 @@ const GUEST_DEMOS = {
   }
 };
 const GUEST_DEMO_SWITCH = `<p><a class="rate-public" href="/#guest-example">Выбрать другой пример</a></p>`;
+const DEMO_THEME_CSS = `
+  .demo-themes { margin: 20px 0; }
+  .demo-themes p { margin: 0 0 8px; color: var(--muted); font-size: 13px; font-weight: 600; }
+  .demo-theme-options { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+  .demo-theme { display: grid; align-content: start; gap: 5px; min-height: 44px; color: var(--text); font-size: 11px; line-height: 1.2; text-decoration: none; }
+  .demo-theme:hover { text-decoration: underline; text-underline-offset: 2px; }
+  .demo-theme:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 6px; }
+  .demo-swatch { display: grid; place-items: center; height: 34px; border: 1px solid var(--btn-border); border-radius: 7px; background: var(--swatch-bg); }
+  .demo-swatch::before { content: ""; width: 50%; height: 70%; border-radius: 4px; border: 1px solid var(--swatch-edge); background: linear-gradient(var(--swatch-accent), var(--swatch-accent)) center 35% / 45% 2px no-repeat, var(--swatch-card); }
+  .demo-theme[aria-current] { font-weight: 700; }
+  .demo-theme[aria-current] .demo-swatch { outline: 2px solid var(--text); outline-offset: -2px; }
+  @media (max-width: 360px) { .demo-theme-options { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; } }
+`;
+
+function demoThemePicker(path, theme) {
+  const options = Object.entries(THEMES).map(([key, t]) => {
+    const href = key === "classic" ? path : `${path}?theme=${key}`;
+    return `<a class="demo-theme" href="${href}"${key === theme ? ' aria-current="true"' : ""}>
+      <span class="demo-swatch" aria-hidden="true" style="--swatch-bg:${t.bg};--swatch-card:${t.card};--swatch-accent:${t.accent};--swatch-edge:${key === "custom" ? t.accent : t.btnBorder}"></span>
+      <span>${t.label}</span>
+    </a>`;
+  }).join("");
+  return `<nav class="demo-themes" aria-label="Оформление демо">
+    <p>Оформление страницы</p>
+    <div class="demo-theme-options">${options}</div>
+  </nav>`;
+}
 
 export function handleGuestDemo(url, category) {
   const profile = Object.hasOwn(SERVICE_DEMOS, category) ? SERVICE_DEMOS[category] : null;
   if (!profile && !Object.hasOwn(GUEST_DEMOS, category)) return notFoundPage();
 
   const path = `/b/demo/${category}`;
-  const href = (action, params = {}) => `${path}?${new URLSearchParams({ example: action, ...params })}`;
+  const requestedTheme = url.searchParams.get("theme");
+  const theme = Object.hasOwn(THEMES, requestedTheme) ? requestedTheme : "classic";
+  const themeQuery = theme === "classic" ? {} : { theme };
+  const themeField = themeQuery.theme ? `<input type="hidden" name="theme" value="${theme}">` : "";
+  const href = (action, params = {}) => {
+    const query = new URLSearchParams({ ...themeQuery, ...(action ? { example: action } : {}), ...params }).toString();
+    return query ? `${path}?${query}` : path;
+  };
   const business = {
-    ...(profile ? { ...profile.business, tariff: "standard", rating_first: true, points_on: true, wifiOn: true, wifi_name: "TapReview Guest", wifi_password: "demo2026" } : GUEST_DEMOS[category]),
-    theme: "classic",
+    ...(profile ? { ...profile.business, tariff: "standard", rating_first: true, points_on: true, wifiOn: category !== "massage", wifi_name: "TapReview Guest", wifi_password: "demo2026" } : GUEST_DEMOS[category]),
+    theme,
     yandex_url: href("review"),
     twogis_url: href("review")
   };
@@ -275,33 +309,31 @@ export function handleGuestDemo(url, category) {
       : "Официант получит просьбу принести счёт для стола 7."]);
   }
   if (profile) {
-    business.extra_links = (profile.links || SERVICE_LINKS).map(([action, type, label]) => ({ type, label, url: href(action), own: true }));
-    if (category !== "barber") {
-      business.payUrl = href("pay");
-      business.extra_links.push({ type: "custom", label: "Оценить мастера", url: href("master-review"), own: true });
-    }
+    business.extra_links = profile.links.map(([action, type, label]) => ({ type, label, url: href(action), own: true }));
     examples.set("points", ["Код для кассы", "Пример кода · 482 716", "В рабочей карточке гость показывает одноразовый код администратору, чтобы начислить или списать баллы."]);
   }
 
   const footer = { href: "/order/", text: "Хочу такую карту" };
   const action = url.searchParams.get("example");
   const example = examples.get(action);
-  const serviceExample = profile ? serviceDemoContent(action, profile, url, { href, path }, escapeHtml) : null;
+  const serviceExample = profile ? serviceDemoContent(action, profile, url, { href, path, themeField }, escapeHtml) : null;
   if (example || serviceExample) {
     const [title, ...content] = serviceExample || example;
-    const mastersSection = category === "barber" && (action === "portfolio" || action === "master-review");
+    const mastersSection = action === "portfolio" || action === "master-review";
     return renderPage({
-      status: 200, title, theme: business.theme, footer,
+      status: 200, title, theme, design: customDesign(business), footer,
       extraCss: serviceExample ? SERVICE_DEMO_CSS : "",
       script: serviceExample && (action === "booking" || action === "repeat") ? SERVICE_BOOKING_SCRIPT : "",
       body: `<h1 class="name name-long">${escapeHtml(title)}</h1>
         <p class="tagline">${escapeHtml(business.name)} · демонстрация</p><div class="divider"></div>
         ${serviceExample ? content[0] : content.map((line) => `<p class="lead">${escapeHtml(line)}</p>`).join("")}
-        <a class="rate-public" href="${mastersSection ? escapeHtml(href("masters")) : path}">${mastersSection ? "Вернуться к мастерам" : "Вернуться к карточке"}</a>`
+        <a class="rate-public" href="${escapeHtml(href(mastersSection ? "masters" : null))}">${mastersSection ? "Вернуться к мастерам" : "Вернуться к карточке"}</a>`
     });
   }
 
-  return businessPage(business, "qr", null, flowFrom(url), profile ? { points: 120 } : null, null, service, { path, href, footer, serviceProfile: Boolean(profile) });
+  return businessPage(business, "qr", null, flowFrom(url), profile ? { points: 120 } : null, null, service, {
+    path, href, footer, themeQuery, themeField, themePicker: demoThemePicker(path, theme), serviceProfile: Boolean(profile)
+  });
 }
 
 export async function handleBusinessPage(request, env, ctx, slug) {
@@ -792,7 +824,7 @@ function businessPage(business, source, cardCode = null, flow = { score: null, a
     accent,
     theme: business.theme,
     design,
-    extraCss: (service ? SERVICE_CSS : "") + (wifi ? WIFI_CSS : ""),
+    extraCss: (service ? SERVICE_CSS : "") + (wifi ? WIFI_CSS : "") + (demo ? DEMO_THEME_CSS : ""),
     script: wifi ? WIFI_SCRIPT : "",
     // «Карта как реклама»: гость-владелец бизнеса переходит на наш сайт, а заведение получает рекомендацию
     footer: demo?.footer || { href: `/r/${business.slug}?s=card`, text: "Хочу такую карту" },
@@ -801,6 +833,7 @@ function businessPage(business, source, cardCode = null, flow = { score: null, a
       <h1 class="${nameClass}">${escapeHtml(business.name)}</h1>
       ${tagline}
       <div class="divider"></div>
+      ${demo?.themePicker || ""}
       ${service}
       <h2 class="thanks">Спасибо за ваш визит!</h2>
       ${actions}
@@ -868,7 +901,7 @@ const FB_SCRIPT = `(function () {
 })();`;
 
 function ratingFlowPage(business, { source, cardCode, flow, buttons, accent, logo, nameClass, tagline, wallet = "", discount, design, appLink, service = "", pointsHtml = "", applyBonus = "", demo }) {
-  const base = new URLSearchParams();
+  const base = new URLSearchParams(demo?.themeQuery);
   if (source !== "direct") base.set("s", source);
   const link = (extra) => {
     const p = new URLSearchParams(base);
@@ -940,7 +973,7 @@ function ratingFlowPage(business, { source, cardCode, flow, buttons, accent, log
           ${Object.entries(reasonLabels(business.category)).map(([key, label]) =>
             `<input type="checkbox" name="why" value="${key}" id="why-${key}"><label for="why-${key}">${escapeHtml(label)}</label>`).join("")}
         </fieldset>
-        ${demo ? `<input type="hidden" name="r" value="${score}">
+        ${demo ? `${demo.themeField}<input type="hidden" name="r" value="${score}">
         <input type="hidden" name="sent" value="1">
         <div class="fb-more"><button class="fb-send" type="submit">Посмотреть результат</button></div>` : `
         <input type="hidden" name="b" value="${escapeHtml(business.slug)}">
@@ -990,7 +1023,7 @@ function ratingFlowPage(business, { source, cardCode, flow, buttons, accent, log
     theme: business.theme,
     design,
     // Оценка 1–3: подарок появляется позже (22 с), чтобы гость сначала спокойно написал владельцу
-    extraCss: (score && score <= 3 ? ".bonus, .perks-late { animation-delay: 22s; }" : "") + (service ? SERVICE_CSS : "") + (wifiShown ? WIFI_CSS : ""),
+    extraCss: (score && score <= 3 ? ".bonus, .perks-late { animation-delay: 22s; }" : "") + (service ? SERVICE_CSS : "") + (wifiShown ? WIFI_CSS : "") + (demo && !rated ? DEMO_THEME_CSS : ""),
     // Скрипт: на шаге формы 1–3 — форма; на главном экране с Wi-Fi — кнопка «Скопировать пароль»
     script: !demo && score && score <= 3 && !sent && !all ? FB_SCRIPT : wifiShown ? WIFI_SCRIPT : "",
     footer: demo?.footer || { href: `/r/${business.slug}?s=card`, text: "Хочу такую карту" },
@@ -1000,6 +1033,7 @@ function ratingFlowPage(business, { source, cardCode, flow, buttons, accent, log
       <h1 class="${nameClass}">${escapeHtml(business.name)}</h1>
       ${tagline}
       <div class="divider"></div>
+      ${!rated && demo ? demo.themePicker : ""}
       ${step}
       ${rated ? perks : ""}
       ${tg}
