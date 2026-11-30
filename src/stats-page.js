@@ -692,7 +692,7 @@ function renderBody(view, daily, page) {
       <nav class="tabs" aria-label="Период">${tabs}</nav>
       ${page.bonusOn ? `<a class="desk-link" href="/s/${token}/bonus">🎁 Проверить код подарка</a>` : ""}
       ${page.pointsDesk ? `<a class="desk-link" href="/s/${token}/points">💰 Баллы гостя</a>` : ""}
-      ${page.askOn ? `<a class="desk-link" href="/s/${token}/ask${view.kind === "all" ? "" : `?b=${view.dailyIds[0]}`}">🤖 Спросить AI</a>` : ""}
+      ${page.askOn ? `<a class="desk-link" href="/s/${token}/ask?p=${period}${view.kind === "all" ? "" : `&amp;b=${view.dailyIds[0]}`}">🤖 Спросить AI</a>` : ""}
       ${page.wrappedOn ? `<a class="desk-link" href="/s/${token}/wrapped${view.kind === "all" ? "" : `?b=${view.dailyIds[0]}`}">✨ Итоги месяца</a>` : ""}
       ${page.canEdit ? `<a class="desk-link" href="/s/${token}/settings${view.kind === "all" ? "" : `?b=${view.dailyIds[0]}`}">⚙ Настройки</a>` : ""}
     </div>
