@@ -8,6 +8,7 @@
 import { EXTRA_LINKS } from "./extra-links.js";
 import { db } from "./supabase.js";
 import { logEvent, sourceFrom, isBot } from "./analytics.js";
+import { buttonTracker } from "./button-stats.js";
 import { guestOf, vipOn } from "./guests.js";
 import { has, hasModule } from "./tariffs.js";
 import { isExpired } from "./billing.js";
@@ -98,17 +99,42 @@ function extraLinkIcon(link) {
   return LINK_ICON((Object.hasOwn(EXTRA_LINKS, key) ? EXTRA_LINKS[key] : EXTRA_LINKS.custom).path);
 }
 // «Сейчас у нас» (миграция 025): новость, событие или акция заведения — в даты показа (МСК, включительно)
-function momentBlock(business, now = Date.now()) {
-  if (!has(business, "moment")) return "";
+function activeMoment(business, now) {
+  if (!has(business, "moment")) return null;
   const m = business.moment;
-  if (!m || (!m.title && !m.text)) return "";
+  if (!m || (!m.title && !m.text)) return null;
   const today = new Date(now + 3 * 3600 * 1000).toISOString().slice(0, 10);
-  if ((m.from && today < m.from) || (m.to && today > m.to)) return "";
+  return (m.from && today < m.from) || (m.to && today > m.to) ? null : m;
+}
+
+const noTrack = () => "";
+const extraLinkLabel = (link) => link.label || (Object.hasOwn(EXTRA_LINKS, link.type) ? EXTRA_LINKS[link.type] : EXTRA_LINKS.custom).label;
+
+function configuredLinks(business, demo = false) {
+  if (!has(business, "links") || !Array.isArray(business.extra_links)) return [];
+  return business.extra_links.filter((link) =>
+    link && (isHttpsUrl(link.url) || (demo && link.own && link.url.startsWith("/b/demo/"))));
+}
+
+export function configuredVenueButtons(business, now) {
+  const buttons = configuredLinks(business).map((link) => ({
+    businessId: business.id, key: `extra:${link.type}`, label: extraLinkLabel(link), url: link.url
+  }));
+  const moment = activeMoment(business, now);
+  if (moment && isHttpsUrl(moment.url)) {
+    buttons.push({ businessId: business.id, key: "moment", label: moment.button || "Подробнее", url: moment.url });
+  }
+  return buttons;
+}
+
+function momentBlock(business, track) {
+  const m = activeMoment(business, Date.now());
+  if (!m) return "";
   const photo = m.photo && /^[0-9a-f-]{36}$/.test(m.photo)
     ? `<img class="moment-photo" src="/m/${m.photo}" alt="" loading="lazy">`
     : "";
   const button = m.url && isHttpsUrl(m.url)
-    ? `<a class="moment-link" href="${escapeHtml(m.url)}" target="_blank" rel="noopener nofollow">${escapeHtml(m.button || "Подробнее")} →</a>`
+    ? `<a class="moment-link" href="${escapeHtml(m.url)}" target="_blank" rel="noopener nofollow"${track("moment", m.button || "Подробнее", m.url)}>${escapeHtml(m.button || "Подробнее")} →</a>`
     : "";
   return `
     <section class="moment">
@@ -122,30 +148,26 @@ function momentBlock(business, now = Date.now()) {
     </section>`;
 }
 
-function extraLinksBlock(business, top = false) {
+function extraLinksBlock(business, track) {
   // Своё меню (menu.js, business.menuUrl) — первой кнопкой и вместо внешней ссылки «Меню»
   const own = business.menuUrl ? [{ type: "menu", url: business.menuUrl, own: true }] : [];
-  const external = has(business, "links")
-    ? (Array.isArray(business.extra_links) ? business.extra_links : []).filter((l) => l && isHttpsUrl(l.url) && !(own.length && l.type === "menu"))
-    : [];
+  const external = configuredLinks(business).filter((l) => !(own.length && l.type === "menu"));
   const links = [...own, ...external];
   if (!links.length) return "";
   const items = links
     .map((l) => {
-      const kind = EXTRA_LINKS[l.type] || EXTRA_LINKS.custom;
       return `
-        <a class="xlink" href="${escapeHtml(l.url)}"${l.own ? "" : ` target="_blank" rel="noopener nofollow"`}>
+        <a class="xlink" href="${escapeHtml(l.url)}"${l.own ? "" : ` target="_blank" rel="noopener nofollow"`}${track(`extra:${l.type}`, extraLinkLabel(l), l.own ? null : l.url)}>
           <span class="xlink-icon">${extraLinkIcon(l)}</span>
-          <span class="xlink-label">${escapeHtml(l.label || kind.label)}</span>
+          <span class="xlink-label">${escapeHtml(extraLinkLabel(l))}</span>
         </a>`;
     })
     .join("");
   const grid = `<div class="xlinks-grid${links.length === 1 ? " xlinks-one" : ""}">${items}</div>`;
-  if (top) return `<div class="xlinks xlinks-top">${grid}</div>`;
   // Три ссылки и больше — один раскрывающийся блок, чтобы кнопки не спорили с главным действием.
   // В заголовке — что внутри, чтобы гость сразу видел «Меню»
   if (links.length >= 3) {
-    const names = links.map((l) => escapeHtml(l.label || (EXTRA_LINKS[l.type] || EXTRA_LINKS.custom).label));
+    const names = links.map((l) => escapeHtml(extraLinkLabel(l)));
     return `
     <details class="xlinks xlinks-fold">
       <summary class="xlinks-sum"><span class="xlinks-sum-title">Ещё у нас</span><span class="xlinks-sum-list">${names.join(" · ")}</span></summary>
@@ -184,10 +206,8 @@ const HUB_GO = `<svg class="hub-go" viewBox="0 0 24 24" aria-hidden="true"><path
 const HUB_OUT = `<svg class="hub-go" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9.5 14.5 15 9M10.5 9H15v4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const HUB_HAND = LINK_ICON("M8 12.5V6a1.5 1.5 0 0 1 3 0v5M11 10.5V4.5a1.5 1.5 0 0 1 3 0v6M14 10.5V6a1.5 1.5 0 0 1 3 0v7.5c0 4-2.6 6.5-6.2 6.5-2.7 0-4.4-1.4-5.5-3.6L4 14a1.5 1.5 0 0 1 2.6-1.4L8 14.5");
 
-function hubBlock(business, { service = "", points = "", applyBonus = "", demo = false } = {}) {
-  const links = has(business, "links")
-    ? (Array.isArray(business.extra_links) ? business.extra_links : []).filter((l) => l && (isHttpsUrl(l.url) || (demo && l.own && l.url.startsWith("/b/demo/"))))
-    : [];
+function hubBlock(business, { service = "", points = "", applyBonus = "", demo = false, track = noTrack } = {}) {
+  const links = configuredLinks(business, demo);
   // Своя оплата счёта по СБП (pay.js) заменяет ссылку заведения «Оплатить счёт»
   const payTiles = business.payUrl ? [{ type: "pay", url: business.payUrl, own: true }] : links.filter((l) => l.type === "pay");
   const tiles = [...payTiles, ...links.filter((l) => l.type === "tips")];
@@ -197,24 +217,23 @@ function hubBlock(business, { service = "", points = "", applyBonus = "", demo =
   const wifi = Boolean(wifiItem(business));
   if (!tiles.length && !rows.length && !service && !points && !wifi && !applyBonus) return "";
 
-  const label = (l) => escapeHtml(l.label || (EXTRA_LINKS[l.type] || EXTRA_LINKS.custom).label);
   const target = (l) => (l.own ? "" : ` target="_blank" rel="noopener nofollow"`);
   // Вид зависит от числа функций: 1 — одна большая плитка, 2 — две большие плитки, 3 и больше — тонкие строки списком
   const items = [...tiles, ...(service ? [{ call: true }] : []), ...(wifi ? [{ wifi: true }] : []), ...rows];
   const big = items.length <= 2;
   const itemHtml = (l) => {
     const cls = big ? "hub-tile" : "hub-row";
-    if (l.wifi) return wifiItem(business, cls);
+    if (l.wifi) return wifiItem(business, cls, track);
     if (l.call) {
       return `<details class="hub-call">
-        <summary class="${cls}"><span class="hub-ico">${HUB_HAND}</span><span class="hub-label">Вызов официанта</span>${HUB_GO}</summary>
+        <summary class="${cls}"${track("service", "Вызов официанта")}><span class="hub-ico">${HUB_HAND}</span><span class="hub-label">Вызов официанта</span>${HUB_GO}</summary>
         <div class="hub-call-body">${service}</div>
       </details>`;
     }
     return `
-      <a class="${cls}" href="${escapeHtml(l.url)}"${target(l)}>
+      <a class="${cls}" href="${escapeHtml(l.url)}"${target(l)}${track(`extra:${l.type}`, extraLinkLabel(l), l.own ? null : l.url)}>
         <span class="hub-ico">${extraLinkIcon(l)}</span>
-        <span class="hub-label">${label(l)}</span>${big || l.own ? HUB_GO : HUB_OUT}
+        <span class="hub-label">${escapeHtml(extraLinkLabel(l))}</span>${big || l.own ? HUB_GO : HUB_OUT}
       </a>`;
   };
   const itemsHtml = !items.length
@@ -364,7 +383,9 @@ export async function handleBusinessPage(request, env, ctx, slug) {
   };
   // Оценка 1–3 и подарок-извинение (миграция 050): код выдаём сразу — он будет над формой
   if (business.rating_first && flow.score && flow.score <= 3 && tap) flow.sorry = await sorryCode(request, env, business, { source: tap }).catch((e) => { console.error(`Подарок-извинение: ${e.message}`); return null; });
-  return withTap(withGuestCookie(businessPage(withMenu, source, null, flow, guest), guest), request, env, business, source, flow);
+  const tracker = buttonTracker(env, request, business.id, source);
+  const page = await businessPage(withMenu, source, null, flow, guest, null, "", null, tracker);
+  return withTap(withGuestCookie(page, guest), request, env, business, source, flow);
 }
 
 // Cookie устройства ставим при первом касании карты (guests.js): «С возвращением!» и штампы
@@ -531,11 +552,13 @@ export async function handleCardPage(request, env, ctx, rawCode) {
   // Оплата счёта со стола (pay.js): плитка «Оплатить счёт» ведёт на вызов «счёт» → страница оплаты
   const pay = payOn(env, business, card, source);
   if (pay) business = { ...business, payUrl: `/call?c=${card.code}&t=bill&s=${source}` };
-  const service = serviceBlock(business, card, source, { menu, pay }) ||
+  const tracker = buttonTracker(env, request, business.id, source, card.id);
+  const service = serviceBlock(business, card, source, { menu, pay, track: tracker?.attr }) ||
     (staff ? `<section class="svc"><p class="svc-place">Вас обслуживает: ${escapeHtml(staff.name)}</p></section>` : "");
   // Оценка 1–3 и подарок-извинение (миграция 050): код выдаём сразу — он будет над формой
   if (business.rating_first && flow.score && flow.score <= 3 && tap) flow.sorry = await sorryCode(request, env, business, { source: tap }).catch((e) => { console.error(`Подарок-извинение: ${e.message}`); return null; });
-  return withTap(withGuestCookie(businessPage(withStaffTips(business, staff), source, card.code, flow, guest, appLink, service), guest), request, env, business, source, flow, card.code);
+  const page = await businessPage(withStaffTips(business, staff), source, card.code, flow, guest, appLink, service, null, tracker);
+  return withTap(withGuestCookie(page, guest), request, env, business, source, flow, card.code);
 }
 
 // Кнопка «Отзыв в Telegram» (миграция 035): галочка в админке + заведение в каталоге + бот настроен.
@@ -553,10 +576,10 @@ async function appLinkFor(env, business, cardCode) {
 
 // Одинаково при любой оценке — чтобы рейтинг в каталоге оставался честным.
 // Маленькой ссылкой, чтобы не спорить с главной кнопкой отзыва на картах
-function appBlock(appLink) {
+function appBlock(appLink, track) {
   if (!appLink) return "";
   return `
-      <a class="app-link" href="${escapeHtml(appLink)}" rel="nofollow">
+      <a class="app-link" href="${escapeHtml(appLink)}" rel="nofollow"${track("telegram-review", "Отзыв в Telegram")}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4.5 2.9 11.4c-1 .4-1 1.7 0 2l4.5 1.5 1.7 5.3c.2.7 1.1.9 1.6.3l2.5-2.6 4.6 3.4c.6.4 1.4.1 1.6-.6L22.4 5.9c.2-.9-.6-1.7-1.4-1.4zM9.6 14.4l8.3-6.6-6.6 7.7-.3 3.2z" fill="currentColor"/></svg>
         Отзыв в Telegram — его увидят другие гости
       </a>`;
@@ -566,19 +589,19 @@ function appBlock(appLink) {
 // Если есть только одно из двух — обычная кнопка, если оба — по нажатию два коротких пункта.
 // Отзыв в каталоге — при любой оценке, как и раньше, чтобы рейтинг в каталоге оставался честным
 const TG_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4.5 2.9 11.4c-1 .4-1 1.7 0 2l4.5 1.5 1.7 5.3c.2.7 1.1.9 1.6.3l2.5-2.6 4.6 3.4c.6.4 1.4.1 1.6-.6L22.4 5.9c.2-.9-.6-1.7-1.4-1.4zM9.6 14.4l8.3-6.6-6.6 7.7-.3 3.2z" fill="currentColor"/></svg>`;
-function telegramBlock(walletHref, appLink) {
+function telegramBlock(walletHref, appLink, track) {
   const items = [
-    walletHref ? { href: walletHref, icon: "🎁", text: "Мои штампы и подарки" } : null,
-    appLink ? { href: appLink, icon: "⭐", text: "Отзыв в каталоге" } : null
+    walletHref ? { href: walletHref, icon: "🎁", text: "Мои штампы и подарки", tracking: track("telegram-wallet", "Мои штампы и подарки") } : null,
+    appLink ? { href: appLink, icon: "⭐", text: "Отзыв в каталоге", tracking: track("telegram-review", "Отзыв в Telegram") } : null
   ].filter(Boolean);
   if (!items.length) return "";
   if (items.length === 1) {
-    return `<a class="tg-btn" href="${escapeHtml(items[0].href)}" rel="nofollow">${TG_ICON}${items[0].text} в Telegram</a>`;
+    return `<a class="tg-btn" href="${escapeHtml(items[0].href)}" rel="nofollow"${items[0].tracking}>${TG_ICON}${items[0].text} в Telegram</a>`;
   }
   return `
       <details class="tg-more">
-        <summary class="tg-btn">${TG_ICON}Открыть в Telegram</summary>
-        <div class="tg-items">${items.map((i) => `<a class="tg-item" href="${escapeHtml(i.href)}" rel="nofollow">${i.icon} ${i.text}</a>`).join("")}</div>
+        <summary class="tg-btn"${track("telegram", "Открыть в Telegram")}>${TG_ICON}Открыть в Telegram</summary>
+        <div class="tg-items">${items.map((i) => `<a class="tg-item" href="${escapeHtml(i.href)}" rel="nofollow"${i.tracking}>${i.icon} ${i.text}</a>`).join("")}</div>
       </details>`;
 }
 
@@ -733,7 +756,19 @@ function redirect(location) {
 }
 
 // service — готовый блок вызова сотрудника для карты на столе (service.js) или ""
-function businessPage(business, source, cardCode = null, flow = { score: null, all: false, sent: false }, guest = null, appLink = null, service = "", demo = null) {
+function businessPage(business, source, cardCode = null, flow = { score: null, all: false, sent: false }, guest = null, appLink = null, service = "", demo = null, tracker = null) {
+  const track = tracker?.attr || noTrack;
+  const render = tracker ? async (options) => {
+    const trackingScript = await tracker.script(options.body).catch((error) => {
+      console.error(`Не удалось подключить учёт кликов: ${error.message}`);
+      return "";
+    });
+    return renderPage({
+      ...options,
+      connectSelf: Boolean(trackingScript),
+      script: [options.script, trackingScript].filter(Boolean).join("\n")
+    });
+  } : renderPage;
   // Свой фирменный цвет заведения, иначе — цвет черты выбранной темы
   const accent = COLOR_RE.test(business.brand_color || "") ? business.brand_color : null;
 
@@ -781,7 +816,7 @@ function businessPage(business, source, cardCode = null, flow = { score: null, a
   }
   // «Мои штампы и подарки — в Telegram»: связать этот телефон с Telegram гостя (guest-wallet.js, /me-link)
   const wallet = guest && guest.walletLink
-    ? `<a class="wallet-link" href="/me-link" rel="nofollow">🎁 Мои штампы и подарки — в Telegram</a>`
+    ? `<a class="wallet-link" href="/me-link" rel="nofollow"${track("telegram-wallet", "Мои штампы и подарки")}>🎁 Мои штампы и подарки — в Telegram</a>`
     : "";
   const taglineBase = (taglineText ? `<p class="tagline">${escapeHtml(taglineText)}${demo ? " · демонстрация" : ""}</p>` : "") + welcome;
   // В сценарии «сначала оценка» кошелёк — внизу и только после оценки, чтобы до неё на виду были звёзды
@@ -796,29 +831,29 @@ function businessPage(business, source, cardCode = null, flow = { score: null, a
   // Подарок для гостей (bonus.js): только при скане карты, появляется через несколько секунд,
   // не зависит от отзыва. Без JavaScript — обычная форма.
   // Подарки — с тарифа Plus (tariffs.js)
-  const discount = !has(business, "gifts") ? "" : bonusBlock(business, source, cardCode, guest ? guest.stamps : null, guest ? guest.rewards : 0, guest ? guest.visits : 0);
+  const discount = !has(business, "gifts") ? "" : bonusBlock(business, source, cardCode, guest ? guest.stamps : null, guest ? guest.rewards : 0, guest ? guest.visits : 0, track);
   // Баллы (points.js): баланс и «Код для кассы» — на любом шаге, они про чек, а не про оценку
-  const pointsBox = pointsBlock(business, source, cardCode, guest ? guest.points : null, demo?.href("points"));
+  const pointsBox = pointsBlock(business, source, cardCode, guest ? guest.points : null, demo?.href("points"), track);
   const pointsHtml = pointsBox ? `${pointsBox}<style>${POINTS_CSS}</style>` : "";
   const applyBonus = !demo && (source === "nfc" || source === "qr") && has(business, "gifts") &&
     (business.bonus_mode === "fixed" || business.bonus_mode === "wheel" || sorryOn(business))
-    ? `<a class="bonus-apply" href="/bonus/apply?b=${encodeURIComponent(business.slug)}${cardCode ? `&amp;c=${encodeURIComponent(cardCode)}` : ""}">
+    ? `<a class="bonus-apply" href="/bonus/apply?b=${encodeURIComponent(business.slug)}${cardCode ? `&amp;c=${encodeURIComponent(cardCode)}` : ""}"${track("apply-bonus", "Применить бонус")}>
         <span class="hub-ico">${GIFT}</span><span class="hub-label">Применить бонус</span>${HUB_GO}
       </a>`
     : "";
 
   if (business.rating_first && has(business, "rating")) {
-    return ratingFlowPage(business, { source, cardCode, flow, buttons, accent, logo, nameClass, tagline: taglineBase, wallet, discount, design, appLink, service, pointsHtml, applyBonus, demo });
+    return ratingFlowPage(business, { source, cardCode, flow, buttons, accent, logo, nameClass, tagline: taglineBase, wallet, discount, design, appLink, service, pointsHtml, applyBonus, demo, track, render });
   }
 
-  const wifi = wifiItem(business);
+  const wifi = wifiItem(business, undefined, track);
   const actions = buttons
     ? `<p class="lead">Пожалуйста, поделитесь впечатлением о&nbsp;нашем заведении.</p>
        <div class="stars" role="img" aria-label="Пять звёзд">${STAR.repeat(5)}</div>
        <div class="buttons">${buttons}</div>`
     : `<p class="lead">Ссылки для отзывов скоро появятся.</p>`;
 
-  return renderPage({
+  return render({
     status: 200,
     title: `Отзыв — ${business.name}`,
     accent,
@@ -837,9 +872,9 @@ function businessPage(business, source, cardCode = null, flow = { score: null, a
       ${service}
       <h2 class="thanks">Спасибо за ваш визит!</h2>
       ${actions}
-      ${appBlock(appLink)}
-      ${momentBlock(business)}
-      ${extraLinksBlock(business)}
+      ${appBlock(appLink, track)}
+      ${momentBlock(business, track)}
+      ${extraLinksBlock(business, track)}
       ${wifi ? `<nav class="hub" aria-label="Wi-Fi">${wifi}</nav>` : ""}
       ${pointsHtml}
       ${applyBonus}
@@ -900,7 +935,7 @@ const FB_SCRIPT = `(function () {
   });
 })();`;
 
-function ratingFlowPage(business, { source, cardCode, flow, buttons, accent, logo, nameClass, tagline, wallet = "", discount, design, appLink, service = "", pointsHtml = "", applyBonus = "", demo }) {
+function ratingFlowPage(business, { source, cardCode, flow, buttons, accent, logo, nameClass, tagline, wallet = "", discount, design, appLink, service = "", pointsHtml = "", applyBonus = "", demo, track, render }) {
   const base = new URLSearchParams(demo?.themeQuery);
   if (source !== "direct") base.set("s", source);
   const link = (extra) => {
@@ -1006,7 +1041,7 @@ function ratingFlowPage(business, { source, cardCode, flow, buttons, accent, log
   const rated = Boolean(score || all);
   // Переходник (плитки, вызов, меню) — только на главном экране. После оценки вместо повтора — одна кнопка назад,
   // чтобы гость не путался в двух наборах кнопок. Тот же адрес без оценки, с меткой источника (NFC/QR)
-  const hub = hubBlock(business, { service, points: rated ? "" : pointsHtml, applyBonus: rated ? "" : applyBonus, demo: Boolean(demo) });
+  const hub = hubBlock(business, { service, points: rated ? "" : pointsHtml, applyBonus: rated ? "" : applyBonus, demo: Boolean(demo), track: rated ? noTrack : track });
   const wifiShown = !rated && hub.includes("hub-wifi");
   const backHome = hub
     ? `<a class="hub-back" href="${link({})}" aria-label="Вернуться на главную" title="На главную"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>`
@@ -1014,9 +1049,9 @@ function ratingFlowPage(business, { source, cardCode, flow, buttons, accent, log
   // Подарок-извинение включён — при 1–3 колеса нет, код уже показан над формой
   const sorryInstead = Boolean(score && score <= 3 && sorryOn(business));
   const perks = perksCard({ gift: rated && !sorryInstead ? discount : "", points: pointsHtml, applyBonus });
-  const tg = rated ? telegramBlock(wallet ? "/me-link" : "", appLink) : "";
+  const tg = rated ? telegramBlock(wallet ? "/me-link" : "", appLink, track) : "";
 
-  return renderPage({
+  return render({
     status: 200,
     title: `Отзыв — ${business.name}`,
     accent,
@@ -1038,7 +1073,7 @@ function ratingFlowPage(business, { source, cardCode, flow, buttons, accent, log
       ${rated ? perks : ""}
       ${tg}
       ${low ? `<div>${publicLink("Оставить отзыв на картах")}</div>` : ""}
-      ${all || sent || score >= 4 ? momentBlock(business) : ""}
+      ${all || sent || score >= 4 ? momentBlock(business, track) : ""}
       ${rated ? "" : hub}
       ${demo ? GUEST_DEMO_SWITCH : ""}`
   });
@@ -1131,7 +1166,7 @@ function designCss(d) {
 //   потому что общий noindex отключает и превью ссылки в Telegram.
 const ROBOTS_ALL = `<meta name="robots" content="noindex">`;
 export const ROBOTS_SEARCH_ONLY = `<meta name="yandex" content="noindex, nofollow">\n  <meta name="googlebot" content="noindex, nofollow">\n  <meta name="bingbot" content="noindex, nofollow">`;
-export function renderPage({ status, title, accent, body, extraCss = "", footer = null, theme = "classic", design = null, meta = "", robots = ROBOTS_ALL, loadingIndicator = true, script = "" }) {
+export function renderPage({ status, title, accent, body, extraCss = "", footer = null, theme = "classic", design = null, meta = "", robots = ROBOTS_ALL, loadingIndicator = true, script = "", connectSelf = false }) {
   const t = THEMES[theme] || THEMES.classic;
   const nonce = loadingIndicator || script ? btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))) : "";
   if (design) extraCss = designCss(design) + extraCss;
@@ -1773,7 +1808,7 @@ ${script ? `<script nonce="${nonce}">${script}</script>` : ""}
       "Referrer-Policy": "strict-origin-when-cross-origin",
       // Встроенные скрипты страницы используют разовый nonce.
       "Content-Security-Policy":
-        `default-src 'none'; ${nonce ? `script-src 'nonce-${nonce}'; ` : ""}img-src 'self' https:; font-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`
+        `default-src 'none'; ${nonce ? `script-src 'nonce-${nonce}'; ` : ""}${connectSelf ? "connect-src 'self'; " : ""}img-src 'self' https:; font-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`
     }
   });
 }

@@ -51,6 +51,7 @@ import { handleMenuPage, handleOrder as handleTableOrder, purgeOldOrders } from 
 import { handleAsk } from "./assistant.js";
 import { handlePay } from "./pay.js";
 import { db } from "./supabase.js";
+import { handleVenueButton } from "./button-stats.js";
 
 // Должно совпадать с расписанием в server/server.mjs
 const WEEKLY_REPORT_CRON = "0 6 * * 1";
@@ -110,6 +111,10 @@ export default {
     const goMatch = url.pathname.match(/^\/go\/([^/]+)\/([a-z0-9]+)\/?$/);
     if (goMatch && isRead) {
       return handleGo(request, env, ctx, goMatch[1], goMatch[2]);
+    }
+
+    if (url.pathname === "/venue-button" && request.method === "POST") {
+      return handleVenueButton(request, env, ctx);
     }
 
     const refMatch = url.pathname.match(/^\/r\/([^/]+)\/?$/);

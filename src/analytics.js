@@ -52,8 +52,10 @@ export async function logEvent(request, env, { businessId, eventType, destinatio
 
     // Секретный ключ используется как «соль», чтобы хеш нельзя было подобрать перебором
     const visitorHash = await sha256(`${day}|${ip}|${userAgent}|${env.HASH_SALT || env.SUPABASE_SECRET_KEY}`);
+    const buttonClick = eventType === "button_click";
+    const scope = buttonClick ? `${businessId}|${cardId || ""}` : businessId;
     const dedupeKey = await sha256(
-      `${businessId}|${eventType}|${destination || ""}|${visitorHash}|${windowNumber}`
+      `${scope}|${eventType}|${destination || ""}|${visitorHash}|${windowNumber}`
     );
 
     const body = {
@@ -67,7 +69,9 @@ export async function logEvent(request, env, { businessId, eventType, destinatio
     // Переход с шаблонной карты /c/... — запоминаем, с какой именно
     if (cardId) body.card_id = cardId;
 
-    await db(env, "click_events?on_conflict=dedupe_key", {
+    const table = buttonClick ? "venue_button_clicks" : "click_events";
+    if (buttonClick) delete body.event_type;
+    await db(env, `${table}?on_conflict=dedupe_key`, {
       method: "POST",
       body,
       prefer: "resolution=ignore-duplicates,return=minimal"

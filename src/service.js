@@ -52,10 +52,10 @@ export function callsOn(business, card, source) {
 
 // menu — у заведения есть меню (menu.js): под кнопками вызова — «Меню и заказ»
 // pay — включена оплата счёта (pay.js): вместо меню «одним / разделить» — одна кнопка «Счёт и оплата»
-export function serviceBlock(business, card, source, { menu = false, pay = false, previewHref } = {}) {
+export function serviceBlock(business, card, source, { menu = false, pay = false, previewHref, track = () => "" } = {}) {
   if (!callsOn(business, card, source)) return "";
   const menuLink = menu
-    ? `<a class="svc-menu" href="${escapeHtml(`/menu/${business.slug}?c=${card.code}&s=${source}`)}">📖 Меню и заказ</a>`
+    ? `<a class="svc-menu" href="${escapeHtml(`/menu/${business.slug}?c=${card.code}&s=${source}`)}"${track("service-menu", "Меню и заказ")}>📖 Меню и заказ</a>`
     : "";
   const href = (kind, n) => {
     if (previewHref) return escapeHtml(previewHref(kind, n));
@@ -63,21 +63,21 @@ export function serviceBlock(business, card, source, { menu = false, pay = false
     if (n) p.set("n", String(n));
     return escapeHtml(`/call?${p}`);
   };
-  const splits = SPLITS.map((n) => `<a class="svc-split" href="${href("bill", n)}" rel="nofollow">на ${n}</a>`).join("");
+  const splits = SPLITS.map((n) => `<a class="svc-split" href="${href("bill", n)}" rel="nofollow"${track(`split-${n}`, `Разделить счёт на ${n}`)}>на ${n}</a>`).join("");
   return `
     <section class="svc" aria-label="Вызвать сотрудника">
       <p class="svc-place">${escapeHtml(placeOf(card))}</p>
       <div class="svc-row">
-        <a class="svc-btn" href="${href("waiter")}" rel="nofollow"><span class="svc-icon" aria-hidden="true">${CALL_KINDS.waiter.icon}</span>${CALL_KINDS.waiter.label}</a>
-        ${pay ? `<a class="svc-btn" href="${href("bill")}" rel="nofollow"><span class="svc-icon" aria-hidden="true">💳</span>Счёт и оплата</a>` : `<details class="svc-bill">
-          <summary class="svc-btn"><span class="svc-icon" aria-hidden="true">${CALL_KINDS.bill.icon}</span>${CALL_KINDS.bill.label}</summary>
+        <a class="svc-btn" href="${href("waiter")}" rel="nofollow"${track("call-waiter", CALL_KINDS.waiter.label)}><span class="svc-icon" aria-hidden="true">${CALL_KINDS.waiter.icon}</span>${CALL_KINDS.waiter.label}</a>
+        ${pay ? `<a class="svc-btn" href="${href("bill")}" rel="nofollow"${track("call-pay", "Счёт и оплата")}><span class="svc-icon" aria-hidden="true">💳</span>Счёт и оплата</a>` : `<details class="svc-bill">
+          <summary class="svc-btn"${track("call-bill", CALL_KINDS.bill.label)}><span class="svc-icon" aria-hidden="true">${CALL_KINDS.bill.icon}</span>${CALL_KINDS.bill.label}</summary>
           <div class="svc-bill-menu">
-            <a class="svc-split svc-split-one" href="${href("bill", 1)}" rel="nofollow">Одним счётом</a>
+            <a class="svc-split svc-split-one" href="${href("bill", 1)}" rel="nofollow"${track("split-1", "Одним счётом")}>Одним счётом</a>
             <p class="svc-bill-q">Разделить счёт</p>
             <div class="svc-splits">${splits}</div>
           </div>
         </details>`}
-        <a class="svc-btn" href="${href("help")}" rel="nofollow"><span class="svc-icon" aria-hidden="true">${CALL_KINDS.help.icon}</span>${CALL_KINDS.help.label}</a>
+        <a class="svc-btn" href="${href("help")}" rel="nofollow"${track("call-help", CALL_KINDS.help.label)}><span class="svc-icon" aria-hidden="true">${CALL_KINDS.help.icon}</span>${CALL_KINDS.help.label}</a>
       </div>
       ${menuLink}
     </section>`;

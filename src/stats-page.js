@@ -4,7 +4,8 @@
 
 import { db } from "./supabase.js";
 import { PERIODS, PLATFORMS, loadReports, loadDaily, sumTotals, formatDateRange, formatCardCode } from "./report.js";
-import { ICONS } from "./public-page.js";
+import { configuredVenueButtons, ICONS } from "./public-page.js";
+import { loadButtonStats } from "./button-stats.js";
 import { formatDay } from "./billing.js";
 import { normalizeCode, findCode, redeemCode, bonusCounts, bonusFunnel, validityText, bonusHistory, bonusDateTime, bonusCardLocations, GUEST_REDEEMED_BY } from "./bonus.js";
 import { ratingStats, setFeedbackResolved, LIKES, PHONE_KEEP_DAYS, reasonLabels } from "./rating.js";
@@ -69,7 +70,7 @@ async function statsPage(request, env, ctx, token) {
   const [reports, extraRows] = await Promise.all([
     loadReports(env, linkIds, period, now),
     // slug — для ссылки-приглашения; bonus_mode — показывать ли кнопку кассы подарков
-    db(env, `businesses?id=in.(${linkIds.join(",")})&select=id,slug,category,bonus_mode,vip_visits,vip_gift,tariff,modules,points_on,pay_on`).catch(() => [])
+    db(env, `businesses?id=in.(${linkIds.join(",")})&select=id,slug,category,bonus_mode,vip_visits,vip_gift,tariff,modules,points_on,pay_on,extra_links,moment`).catch(() => [])
   ]);
   const bonusRows = extraRows.filter((b) => b.bonus_mode && b.bonus_mode !== "off" && has(b, "gifts"));
   // Тарифы (tariffs.js): что показывать владельцу — по заведению на экране (сводка — если есть хоть у одного)
@@ -101,10 +102,17 @@ async function statsPage(request, env, ctx, token) {
   const view = pickView(url, venues, multi);
   if (!view) return notFound();
 
-  const daily =
-    period === "today"
-      ? null
-      : await loadDaily(env, view.dailyIds, period, now, view.card ? view.card.id : null);
+  const cardId = view.card?.id ?? null;
+  const configuredButtons = cardId ? [] : extraRows
+    .filter((b) => view.dailyIds.includes(b.id))
+    .flatMap((b) => configuredVenueButtons(b, now));
+  const [daily, buttonClicks] = await Promise.all([
+    period === "today" ? null : loadDaily(env, view.dailyIds, period, now, cardId),
+    loadButtonStats(env, view.dailyIds, venues[0].range, cardId, configuredButtons).catch((error) => {
+      console.error(`venue_button_stats: ${error.message}`);
+      return null;
+    })
+  ]);
 
   // Приглашение знакомых — на странице одного заведения
   let invite = "";
@@ -214,7 +222,7 @@ async function statsPage(request, env, ctx, token) {
   // Подписи причин недовольства: «Еда и напитки» / «Результат услуги»… — по виду заведения на экране
   const reasonNames = reasonLabels(view.kind === "all" ? null : rowOf(view.dailyIds[0]).category);
 
-  const page = { token, period, range: venues[0].range, now, multi, notices, bonusOn, invite, ratings, names, bonus, score, levels, service, staff, reasonNames, points, pointsDesk, ai, orders, pay, payFee,
+  const page = { token, period, range: venues[0].range, now, multi, notices, bonusOn, invite, ratings, names, bonus, score, levels, service, staff, reasonNames, points, pointsDesk, ai, orders, pay, payFee, buttonClicks,
     askOn: aiConfigured(env) && extraRows.some((b) => hasModule(b, "ai")),
     canEdit: Boolean(link.can_edit) && anyHas("settings"), wrappedOn: anyHas("wrapped") };
   return html(200, `Статистика · ${view.title}`, renderBody(view, daily, page));
@@ -649,7 +657,20 @@ function renderBody(view, daily, page) {
       "Сколько раз нажали кнопку площадки. Сам отзыв гость пишет уже там — опубликован ли он, видно на Яндекс Картах, в 2ГИС и Google."
     );
   } else {
-    sections += `<section class="panel"><p class="empty">За этот период переходов не было.</p></section>`;
+    sections += `<section class="panel"><p class="empty">За этот период открытий страницы и переходов к отзыву не было.</p></section>`;
+  }
+  if (page.buttonClicks?.length) {
+    const rows = page.buttonClicks.map(({ businessId, label, value }) => ({
+      label: view.kind === "all" ? `${label} · ${page.names.get(businessId)}` : label,
+      value
+    }));
+    sections += barsSection(
+      "Клики по кнопкам",
+      rows,
+      rows.reduce((total, row) => total + row.value, 0),
+      "bar-gold",
+      "Повторные нажатия одного посетителя на ту же кнопку с той же карты или страницы учитываются один раз за 30-минутный интервал."
+    );
   }
 
   const updated = new Date(now).toLocaleString("ru-RU", {
@@ -1204,7 +1225,7 @@ const CSS = `
   .row + .row { border-top: 1px solid var(--line); }
   .row-icon { grid-row: span 2; width: 32px; height: 32px; }
   .row-icon svg { display: block; width: 100%; height: 100%; }
-  .row-label { font-size: 14px; font-weight: 600; }
+  .row-label { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
   .row-value { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; }
   .row-value small { margin-left: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
   .row-bar { grid-column: span 2; height: 6px; background: #f1f3f8; border-radius: 3px; overflow: hidden; }

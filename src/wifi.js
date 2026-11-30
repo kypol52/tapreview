@@ -34,16 +34,16 @@ const GO = `<svg class="hub-go" viewBox="0 0 24 24" aria-hidden="true"><path d="
 
 // Раскрывающийся пункт (без скриптов): сеть, пароль (выделяется целиком по нажатию), подсказка.
 // Кнопка «Скопировать» появляется, только если скрипт страницы её включит (WIFI_SCRIPT).
-export function wifiItem(business, cls = "hub-row") {
+export function wifiItem(business, cls = "hub-row", track = () => "") {
   if (!business.wifiOn || !business.wifi_name) return "";
   const pass = business.wifi_password;
   return `<details class="hub-call hub-wifi">
-        <summary class="${cls}"><span class="hub-ico">${WIFI_ICON}</span><span class="hub-label">Wi-Fi</span>${GO}</summary>
+        <summary class="${cls}"${track("wifi", "Wi-Fi")}><span class="hub-ico">${WIFI_ICON}</span><span class="hub-label">Wi-Fi</span>${GO}</summary>
         <div class="wifi-body">
           <p class="wifi-line"><span>Сеть</span><b class="wifi-val">${escapeHtml(business.wifi_name)}</b></p>
           ${pass
             ? `<p class="wifi-line"><span>Пароль</span><b class="wifi-val wifi-pass">${escapeHtml(pass)}</b></p>
-          <button class="wifi-copy" type="button" data-copy="${escapeHtml(pass)}" hidden>Скопировать пароль</button>
+          <button class="wifi-copy" type="button" data-copy="${escapeHtml(pass)}" hidden${track("wifi-copy", "Скопировать пароль Wi-Fi")}>Скопировать пароль</button>
           <p class="wifi-hint">Откройте Настройки → Wi-Fi, выберите сеть «${escapeHtml(business.wifi_name)}» и вставьте пароль.</p>`
             : `<p class="wifi-hint">Сеть без пароля: Настройки → Wi-Fi → «${escapeHtml(business.wifi_name)}».</p>`}
         </div>

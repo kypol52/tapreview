@@ -120,11 +120,12 @@ export function stampsHtml(business, count) {
     </div>`;
 }
 
-export function bonusBlock(business, source, cardCode, stamps = null, rewards = 0, visits = 0) {
+export function bonusBlock(business, source, cardCode, stamps = null, rewards = 0, visits = 0, track = () => "") {
   if (!bonusEnabled(business) || (source !== "nfc" && source !== "qr")) return "";
   const wheel = business.bonus_mode === "wheel";
   const ready = stampsOn(business) && stamps !== null && stamps >= business.stamps_goal;
   const vip = !ready && vipOn(business) && visits >= business.vip_visits;
+  const label = ready ? "Получить особый подарок" : vip ? "Получить VIP-подарок" : wheel ? "Крутить колесо подарков" : "Получить подарок";
   // Обычная ссылка, а не форма: в РФ провайдеры иногда обрывают соединения с Cloudflare,
   // и обычный переход браузер сам повторяет, а отправку формы — нет («соединение прервано» в Safari).
   // Повтор безопасен: тот же телефон получает тот же код.
@@ -136,9 +137,9 @@ export function bonusBlock(business, source, cardCode, stamps = null, rewards = 
       ${rewards ? `<p class="bonus-friend">🎉 Ваш друг пришёл по приглашению — для вас подарок «${escapeHtml(business.friend_reward || "")}». Нажмите кнопку, код будет сверху.</p>` : ""}
       ${vip ? `<p class="bonus-vip">⭐ Для VIP-гостей — «${escapeHtml(business.vip_gift)}»</p>` : ""}
       <p class="bonus-note">Подарок на следующий визит</p>
-      <a class="button bonus-button" href="/bonus?${escapeHtml(params.toString())}" rel="nofollow">
+      <a class="button bonus-button" href="/bonus?${escapeHtml(params.toString())}" rel="nofollow"${track("gift", label)}>
         <span class="icon bonus-icon">${GIFT}</span>
-        <span class="label">${ready ? "Получить особый подарок" : vip ? "Получить VIP-подарок" : wheel ? "Крутить колесо подарков" : "Получить подарок"}</span>
+        <span class="label">${label}</span>
       </a>
     </div>`;
 }
