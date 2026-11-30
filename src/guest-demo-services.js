@@ -107,7 +107,7 @@ export const SERVICE_BOOKING_SCRIPT = `(() => {
   refresh();
 })();`;
 
-export function serviceDemoContent(action, profile, url, {href, path, themeField}, esc) {
+export function serviceDemoContent(action, profile, url, {href, path, stateFields}, esc) {
   const link = (target, label, params) => `<a class="rate-public" href="${esc(href(target, params))}">${esc(label)}</a>`;
   const list = (items) => `<div class="demo-list">${items.join("")}</div>`;
   const item = (title, detail, controls = "", photo = "") => `<article class="demo-item">${photo}<h2>${esc(title)}</h2>${detail ? `<p>${esc(detail)}</p>` : ""}${controls}</article>`;
@@ -124,7 +124,7 @@ export function serviceDemoContent(action, profile, url, {href, path, themeField
   };
   const select = (key, title, values, selected = null) => `<div class="demo-field"><label for="demo-${key}">${esc(title)}</label><select id="demo-${key}" name="${key}" required>${values.map(([value, label, allowed]) => `<option value="${value}"${value === selected ? " selected" : ""}${allowed ? ` data-services="${allowed.join(",")}"` : ""}>${esc(label)}</option>`).join("")}</select></div>`;
   const hidden = (key, value) => `<input type="hidden" name="${key}" value="${esc(value)}">`;
-  const form = (fields, button) => `<form class="demo-form" action="${path}" method="get">${themeField}${hidden("example", action)}${hidden("done", "1")}${fields}<button class="fb-send" type="submit">${esc(button)}</button></form>`;
+  const form = (fields, button) => `<form class="demo-form" action="${path}" method="get">${stateFields}${hidden("example", action)}${hidden("done", "1")}${fields}<button class="fb-send" type="submit">${esc(button)}</button></form>`;
   const done = url.searchParams.get("done") === "1";
   const notice = (line) => `<p class="lead">${esc(line)}</p>`;
   const choices = (values) => values.map((label, i) => [i, label]);
@@ -132,6 +132,9 @@ export function serviceDemoContent(action, profile, url, {href, path, themeField
     const index = param("choice", values);
     return [title, done && index !== null ? notice(result(values[index])) : form(select("choice", label, choices(values)), button)];
   };
+  if (action === "drinks") {
+    return simpleChoice("Заказ напитка", "Напиток", ["Кофе", "Чай", "Вода", "Лимонад"], "Заказать в демо", (drink) => `Пробный заказ принят: ${drink}.`);
+  }
   const {services, masters, portfolio} = profile;
   const isBarber = profile.business.category === "barber";
 
@@ -185,8 +188,6 @@ export function serviceDemoContent(action, profile, url, {href, path, themeField
     }
     case "admin":
       return ["Вызов администратора", done ? notice("Показано подтверждение вызова администратора.") : notice("Попробуйте вызвать администратора с гостевой карточки.") + form("", "Вызвать в демо")];
-    case "drinks":
-      return simpleChoice("Заказ напитка", "Напиток", ["Кофе", "Чай", "Вода", "Лимонад"], "Заказать в демо", (drink) => `Пробный заказ принят: ${drink}.`);
     case "pay": {
       const products = profile.products.map(([name, price]) => `${name} · ${price}`);
       const product = param("product", ["Без товара", ...products]);

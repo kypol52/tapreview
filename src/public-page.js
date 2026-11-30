@@ -255,14 +255,14 @@ export const TELEGRAM_URL ="https://t.me/tapreviewru";
 
 const GUEST_DEMOS = {
   restaurant: {
-    name: "Бистро «Двор»", category: "restaurant", tagline: "Ресторан · стол 7", tariff: "plus", rating_first: true
+    name: "Бистро «Двор»", category: "restaurant", tagline: "Ресторан · стол 7", rating_first: true
   },
   reviews: {
-    name: "Пункт выдачи", tagline: "Пример карты для отзывов", tariff: "start"
+    name: "Пункт выдачи", tagline: "Пример карты для отзывов"
   }
 };
 const GUEST_DEMO_SWITCH = `<p><a class="rate-public" href="/#guest-example">Выбрать другой пример</a></p>`;
-const DEMO_THEME_CSS = `
+const DEMO_EDITOR_CSS = `
   .demo-themes { margin: 20px 0; }
   .demo-themes p { margin: 0 0 8px; color: var(--muted); font-size: 13px; font-weight: 600; }
   .demo-theme-options { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
@@ -273,13 +273,33 @@ const DEMO_THEME_CSS = `
   .demo-swatch::before { content: ""; width: 50%; height: 70%; border-radius: 4px; border: 1px solid var(--swatch-edge); background: linear-gradient(var(--swatch-accent), var(--swatch-accent)) center 35% / 45% 2px no-repeat, var(--swatch-card); }
   .demo-theme[aria-current] { font-weight: 700; }
   .demo-theme[aria-current] .demo-swatch { outline: 2px solid var(--text); outline-offset: -2px; }
-  @media (max-width: 360px) { .demo-theme-options { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; } }
+  .demo-functions { margin: 0 0 24px; border-block: 1px solid var(--btn-border); text-align: left; scroll-margin-top: 12px; }
+  .demo-functions summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; cursor: pointer; list-style: none; font-size: 15px; font-weight: 650; }
+  .demo-functions summary::-webkit-details-marker { display: none; }
+  .demo-functions-summary { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; font-weight: 500; white-space: nowrap; }
+  .demo-functions-summary svg { width: 14px; height: 14px; transform: rotate(90deg); }
+  .demo-functions[open] .demo-functions-summary svg { transform: rotate(-90deg); }
+  .demo-functions-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 4px 0; }
+  .demo-feature { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 6px 8px; border: 1px solid var(--btn-border); border-radius: 9px; background: transparent; color: var(--text); font: inherit; font-size: 13px; line-height: 1.25; text-align: left; cursor: pointer; overflow-wrap: anywhere; scroll-margin-top: 65px; }
+  .demo-feature[aria-pressed="true"], .demo-feature:hover { background: var(--btn-bg); }
+  .demo-feature[aria-pressed="true"] { border-color: color-mix(in srgb, var(--text) 45%, var(--btn-border)); font-weight: 650; }
+  .demo-feature svg { flex: 0 0 15px; width: 15px; height: 15px; }
+  .demo-feature[aria-pressed="false"] svg path { visibility: hidden; }
+  .demo-functions-actions { display: flex; flex-wrap: wrap; gap: 0 14px; justify-content: space-between; }
+  .demo-functions-actions a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); font-size: 13px; font-weight: 600; text-underline-offset: 3px; }
+  .demo-functions :is(summary, button, a):focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+  .demo-empty { margin: 24px 0; }
+  #demo-preview { scroll-margin-top: 16px; }
+  @media (max-width: 360px) {
+    .demo-theme-options { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; }
+    .demo-feature { gap: 5px; padding-inline: 6px; font-size: 12px; }
+  }
 `;
 
-function demoThemePicker(path, theme) {
+function demoThemePicker(href, theme) {
   const options = Object.entries(THEMES).map(([key, t]) => {
-    const href = key === "classic" ? path : `${path}?theme=${key}`;
-    return `<a class="demo-theme" href="${href}"${key === theme ? ' aria-current="true"' : ""}>
+    const url = href(null, { theme: key === "classic" ? null : key });
+    return `<a class="demo-theme" href="${escapeHtml(url)}"${key === theme ? ' aria-current="true"' : ""}>
       <span class="demo-swatch" aria-hidden="true" style="--swatch-bg:${t.bg};--swatch-card:${t.card};--swatch-accent:${t.accent};--swatch-edge:${key === "custom" ? t.accent : t.btnBorder}"></span>
       <span>${t.label}</span>
     </a>`;
@@ -290,6 +310,27 @@ function demoThemePicker(path, theme) {
   </nav>`;
 }
 
+function demoFunctionPicker(path, href, theme, features, enabled, customized) {
+  const check = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor"><rect x="1.5" y="1.5" width="13" height="13" rx="3"/><path d="m4.5 8 2.2 2.2L11.5 5.7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const buttons = [...features].map(([key, label]) => {
+    const active = enabled.has(key);
+    const next = [...features.keys()].filter((item) => item === key ? !active : enabled.has(item));
+    return `<button class="demo-feature" id="demo-feature-${key}" formaction="${path}#demo-feature-${key}" name="features" value="${next.join(",")}" type="submit" aria-pressed="${active}">${check}<span>${escapeHtml(label)}</span></button>`;
+  }).join("");
+  return `<details class="demo-functions" id="demo-functions"${customized ? " open" : ""}>
+    <summary>Настроить функции <span class="demo-functions-summary">${enabled.size} из ${features.size} ${HUB_GO}</span></summary>
+    <form class="demo-functions-grid" method="get" action="${path}#demo-functions" aria-label="Функции страницы">
+      ${theme !== "classic" ? `<input type="hidden" name="theme" value="${theme}">` : ""}
+      ${buttons}
+    </form>
+    <div class="demo-functions-actions">
+      ${enabled.size === 1 && enabled.has("reviews") ? "" : `<a href="${escapeHtml(href(null, { features: "reviews" }))}#demo-functions">Только отзывы</a>`}
+      ${customized ? `<a href="${escapeHtml(href(null, { features: null }))}">Сбросить функции</a>` : ""}
+      <a href="#demo-preview">Посмотреть страницу</a>
+    </div>
+  </details>`;
+}
+
 export function handleGuestDemo(url, category) {
   const profile = Object.hasOwn(SERVICE_DEMOS, category) ? SERVICE_DEMOS[category] : null;
   if (!profile && !Object.hasOwn(GUEST_DEMOS, category)) return notFoundPage();
@@ -297,29 +338,52 @@ export function handleGuestDemo(url, category) {
   const path = `/b/demo/${category}`;
   const requestedTheme = url.searchParams.get("theme");
   const theme = Object.hasOwn(THEMES, requestedTheme) ? requestedTheme : "classic";
-  const themeQuery = theme === "classic" ? {} : { theme };
-  const themeField = themeQuery.theme ? `<input type="hidden" name="theme" value="${theme}">` : "";
+  const restaurant = category === "restaurant";
+  const links = [...(profile?.links || [])];
+  if (!links.some(([key]) => key === "tips")) links.push(["tips", "tips", profile ? "Чаевые мастеру" : "Оставить чаевые"]);
+  if (profile && !links.some(([key]) => key === "booking")) links.push(["booking", "booking", "Онлайн-запись"]);
+  links.push(["drinks", "custom", "Заказ напитков"], ["site", "site", "Наш сайт"]);
+  const features = new Map([
+    ["reviews", "Отзывы"], ["wifi", "Wi-Fi"],
+    ...links.map(([key, , label]) => [key, ({ tips: "Чаевые", admin: "Вызов сотрудника" })[key] || label]),
+    ["points", "Баллы"],
+    ...(restaurant ? [["menu", "Меню"], ["pay", "Оплата счёта"], ["waiter", "Вызов официанта"]] : [])
+  ]);
+  const defaults = ["reviews", ...(restaurant ? ["menu", "pay", "waiter", "tips"] : []),
+    ...(profile ? [...profile.links.map(([key]) => key), "points", ...(category !== "massage" ? ["wifi"] : [])] : [])];
+  const requestedFeatures = url.searchParams.get("features");
+  const customized = requestedFeatures !== null;
+  const selected = new Set(customized ? requestedFeatures.split(",") : defaults);
+  const enabled = new Set([...features.keys()].filter((key) => selected.has(key)));
+  const state = { ...(theme === "classic" ? {} : { theme }), ...(customized ? { features: [...enabled].join(",") } : {}) };
+  const stateFields = Object.entries(state).map(([key, value]) => `<input type="hidden" name="${key}" value="${escapeHtml(value)}">`).join("");
   const href = (action, params = {}) => {
-    const query = new URLSearchParams({ ...themeQuery, ...(action ? { example: action } : {}), ...params }).toString();
+    const values = { ...state, ...(action ? { example: action } : {}), ...params };
+    const query = new URLSearchParams(Object.entries(values).filter(([, value]) => value !== null)).toString();
     return query ? `${path}?${query}` : path;
   };
   const business = {
-    ...(profile ? { ...profile.business, tariff: "standard", rating_first: true, points_on: true, wifiOn: category !== "massage", wifi_name: "TapReview Guest", wifi_password: "demo2026" } : GUEST_DEMOS[category]),
+    ...(profile ? { ...profile.business, rating_first: true } : GUEST_DEMOS[category]),
+    tariff: restaurant ? "plus" : "standard",
     theme,
-    yandex_url: href("review"),
-    twogis_url: href("review")
+    points_on: enabled.has("points"),
+    wifiOn: enabled.has("wifi"),
+    wifi_name: "TapReview Guest",
+    wifi_password: "demo2026",
+    yandex_url: enabled.has("reviews") ? href("review") : null,
+    twogis_url: enabled.has("reviews") ? href("review") : null,
+    extra_links: links.filter(([key]) => enabled.has(key)).map(([key, type, label]) => ({ type, label, url: href(key), own: true }))
   };
+  if (!enabled.has("reviews")) business.rating_first = false;
 
   const examples = new Map([["review", ["Переход к отзыву", "На настоящей карте здесь откроется профиль вашего заведения на выбранной площадке."]]]);
   let service = "";
-  if (category === "restaurant") {
-    business.menuUrl = href("menu");
-    business.payUrl = href("pay");
-    business.extra_links = [{ type: "tips", url: href("tips"), own: true }];
-    service = serviceBlock(business, { code: "DEMO07", label: "Стол 7", is_table: true }, "qr", { previewHref: (action, split) => href(action, split ? { split } : {}) });
+  if (restaurant) {
+    if (enabled.has("menu")) business.menuUrl = href("menu");
+    if (enabled.has("pay")) business.payUrl = href("pay");
+    if (enabled.has("waiter")) service = serviceBlock(business, { code: "DEMO07", label: "Стол 7", is_table: true }, "qr", { previewHref: (action, split) => href(action, split ? { split } : {}) });
     examples.set("menu", ["Меню", "Салат с томатами — 490 ₽", "Паста с грибами — 690 ₽", "Домашний лимонад — 290 ₽"]);
     examples.set("pay", ["Счёт и оплата", "Стол 7 · сумма счёта 2 400 ₽", "В реальной карточке гость может оплатить весь счёт или свою часть через СБП."]);
-    examples.set("tips", ["Оставить чаевые", "Здесь гость может поблагодарить официанта после визита."]);
     examples.set("waiter", ["Вызов официанта", "В рабочей карточке официант получит вызов от стола 7."]);
     examples.set("help", ["Нужна помощь", "В рабочей карточке сотрудник получит уведомление от стола 7."]);
     const split = Number(url.searchParams.get("split"));
@@ -327,15 +391,16 @@ export function handleGuestDemo(url, category) {
       ? `Официант получит просьбу разделить счёт на ${split} части.`
       : "Официант получит просьбу принести счёт для стола 7."]);
   }
-  if (profile) {
-    business.extra_links = profile.links.map(([action, type, label]) => ({ type, label, url: href(action), own: true }));
-    examples.set("points", ["Код для кассы", "Пример кода · 482 716", "В рабочей карточке гость показывает одноразовый код администратору, чтобы начислить или списать баллы."]);
-  }
+  examples.set("tips", ["Оставить чаевые", "Так гость может поблагодарить команду после визита."]);
+  examples.set("site", ["Сайт заведения", "На вашей странице эта кнопка откроет ваш сайт."]);
+  examples.set("points", ["Код для кассы", "Пример кода · 482 716", "В рабочей карточке гость показывает одноразовый код администратору, чтобы начислить или списать баллы."]);
 
   const footer = { href: "/order/", text: "Хочу такую карту" };
   const action = url.searchParams.get("example");
   const example = examples.get(action);
-  const serviceExample = profile ? serviceDemoContent(action, profile, url, { href, path, themeField }, escapeHtml) : null;
+  const serviceExample = (profile || action === "drinks")
+    ? serviceDemoContent(action, profile, url, { href, path, stateFields }, escapeHtml)
+    : null;
   if (example || serviceExample) {
     const [title, ...content] = serviceExample || example;
     const mastersSection = action === "portfolio" || action === "master-review";
@@ -350,8 +415,10 @@ export function handleGuestDemo(url, category) {
     });
   }
 
-  return businessPage(business, "qr", null, flowFrom(url), profile ? { points: 120 } : null, null, service, {
-    path, href, footer, themeQuery, themeField, themePicker: demoThemePicker(path, theme), serviceProfile: Boolean(profile)
+  return businessPage(business, "qr", null, flowFrom(url), { points: 120 }, null, service, {
+    path, href, footer, state, stateFields,
+    editor: demoThemePicker(href, theme) + demoFunctionPicker(path, href, theme, features, enabled, customized),
+    serviceProfile: Boolean(profile)
   });
 }
 
@@ -847,11 +914,14 @@ function businessPage(business, source, cardCode = null, flow = { score: null, a
   }
 
   const wifi = wifiItem(business, undefined, track);
+  const demoHub = demo ? hubBlock(business, { service, points: pointsHtml, demo: true }) : "";
   const actions = buttons
     ? `<p class="lead">Пожалуйста, поделитесь впечатлением о&nbsp;нашем заведении.</p>
        <div class="stars" role="img" aria-label="Пять звёзд">${STAR.repeat(5)}</div>
        <div class="buttons">${buttons}</div>`
-    : `<p class="lead">Ссылки для отзывов скоро появятся.</p>`;
+    : demo
+      ? (demoHub ? "" : `<p class="lead demo-empty">Выберите функции, которые увидят ваши гости.</p>`)
+      : `<p class="lead">Ссылки для отзывов скоро появятся.</p>`;
 
   return render({
     status: 200,
@@ -859,7 +929,7 @@ function businessPage(business, source, cardCode = null, flow = { score: null, a
     accent,
     theme: business.theme,
     design,
-    extraCss: (service ? SERVICE_CSS : "") + (wifi ? WIFI_CSS : "") + (demo ? DEMO_THEME_CSS : ""),
+    extraCss: (service ? SERVICE_CSS : "") + (wifi ? WIFI_CSS : "") + (demo ? DEMO_EDITOR_CSS : ""),
     script: wifi ? WIFI_SCRIPT : "",
     // «Карта как реклама»: гость-владелец бизнеса переходит на наш сайт, а заведение получает рекомендацию
     footer: demo?.footer || { href: `/r/${business.slug}?s=card`, text: "Хочу такую карту" },
@@ -868,18 +938,18 @@ function businessPage(business, source, cardCode = null, flow = { score: null, a
       <h1 class="${nameClass}">${escapeHtml(business.name)}</h1>
       ${tagline}
       <div class="divider"></div>
-      ${demo?.themePicker || ""}
-      ${service}
-      <h2 class="thanks">Спасибо за ваш визит!</h2>
+      ${demo?.editor || ""}
+      ${demo ? '<div id="demo-preview" tabindex="-1">' : service}
+      ${!demo || buttons ? '<h2 class="thanks">Спасибо за ваш визит!</h2>' : ""}
       ${actions}
       ${appBlock(appLink, track)}
       ${momentBlock(business, track)}
-      ${extraLinksBlock(business, track)}
-      ${wifi ? `<nav class="hub" aria-label="Wi-Fi">${wifi}</nav>` : ""}
-      ${pointsHtml}
+      ${demo ? demoHub : extraLinksBlock(business, track)}
+      ${!demo && wifi ? `<nav class="hub" aria-label="Wi-Fi">${wifi}</nav>` : ""}
+      ${demo ? "" : pointsHtml}
       ${applyBonus}
       ${discount}
-      ${demo ? GUEST_DEMO_SWITCH : ""}`
+      ${demo ? "</div>" + GUEST_DEMO_SWITCH : ""}`
   });
 }
 
@@ -936,7 +1006,7 @@ const FB_SCRIPT = `(function () {
 })();`;
 
 function ratingFlowPage(business, { source, cardCode, flow, buttons, accent, logo, nameClass, tagline, wallet = "", discount, design, appLink, service = "", pointsHtml = "", applyBonus = "", demo, track, render }) {
-  const base = new URLSearchParams(demo?.themeQuery);
+  const base = new URLSearchParams(demo?.state);
   if (source !== "direct") base.set("s", source);
   const link = (extra) => {
     const p = new URLSearchParams(base);
@@ -1008,7 +1078,7 @@ function ratingFlowPage(business, { source, cardCode, flow, buttons, accent, log
           ${Object.entries(reasonLabels(business.category)).map(([key, label]) =>
             `<input type="checkbox" name="why" value="${key}" id="why-${key}"><label for="why-${key}">${escapeHtml(label)}</label>`).join("")}
         </fieldset>
-        ${demo ? `${demo.themeField}<input type="hidden" name="r" value="${score}">
+        ${demo ? `${demo.stateFields}<input type="hidden" name="r" value="${score}">
         <input type="hidden" name="sent" value="1">
         <div class="fb-more"><button class="fb-send" type="submit">Посмотреть результат</button></div>` : `
         <input type="hidden" name="b" value="${escapeHtml(business.slug)}">
@@ -1043,7 +1113,7 @@ function ratingFlowPage(business, { source, cardCode, flow, buttons, accent, log
   // чтобы гость не путался в двух наборах кнопок. Тот же адрес без оценки, с меткой источника (NFC/QR)
   const hub = hubBlock(business, { service, points: rated ? "" : pointsHtml, applyBonus: rated ? "" : applyBonus, demo: Boolean(demo), track: rated ? noTrack : track });
   const wifiShown = !rated && hub.includes("hub-wifi");
-  const backHome = hub
+  const backHome = hub || demo
     ? `<a class="hub-back" href="${link({})}" aria-label="Вернуться на главную" title="На главную"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>`
     : "";
   // Подарок-извинение включён — при 1–3 колеса нет, код уже показан над формой
@@ -1058,7 +1128,7 @@ function ratingFlowPage(business, { source, cardCode, flow, buttons, accent, log
     theme: business.theme,
     design,
     // Оценка 1–3: подарок появляется позже (22 с), чтобы гость сначала спокойно написал владельцу
-    extraCss: (score && score <= 3 ? ".bonus, .perks-late { animation-delay: 22s; }" : "") + (service ? SERVICE_CSS : "") + (wifiShown ? WIFI_CSS : "") + (demo && !rated ? DEMO_THEME_CSS : ""),
+    extraCss: (score && score <= 3 ? ".bonus, .perks-late { animation-delay: 22s; }" : "") + (service ? SERVICE_CSS : "") + (wifiShown ? WIFI_CSS : "") + (demo && !rated ? DEMO_EDITOR_CSS : ""),
     // Скрипт: на шаге формы 1–3 — форма; на главном экране с Wi-Fi — кнопка «Скопировать пароль»
     script: !demo && score && score <= 3 && !sent && !all ? FB_SCRIPT : wifiShown ? WIFI_SCRIPT : "",
     footer: demo?.footer || { href: `/r/${business.slug}?s=card`, text: "Хочу такую карту" },
@@ -1068,13 +1138,14 @@ function ratingFlowPage(business, { source, cardCode, flow, buttons, accent, log
       <h1 class="${nameClass}">${escapeHtml(business.name)}</h1>
       ${tagline}
       <div class="divider"></div>
-      ${!rated && demo ? demo.themePicker : ""}
+      ${!rated && demo ? demo.editor + '<div id="demo-preview" tabindex="-1">' : ""}
       ${step}
       ${rated ? perks : ""}
       ${tg}
       ${low ? `<div>${publicLink("Оставить отзыв на картах")}</div>` : ""}
       ${all || sent || score >= 4 ? momentBlock(business, track) : ""}
       ${rated ? "" : hub}
+      ${!rated && demo ? "</div>" : ""}
       ${demo ? GUEST_DEMO_SWITCH : ""}`
   });
 }
