@@ -45,7 +45,7 @@ export function wifiItem(business, cls = "hub-row", track = () => "") {
             ? `<p class="wifi-line"><span>Пароль</span><b class="wifi-val wifi-pass">${escapeHtml(pass)}</b></p>
           <button class="wifi-copy" type="button" data-copy="${escapeHtml(pass)}" hidden${track("wifi-copy", "Скопировать пароль Wi-Fi")}>Скопировать пароль</button>
           <p class="wifi-hint">Откройте Настройки → Wi-Fi, выберите сеть «${escapeHtml(business.wifi_name)}» и вставьте пароль.</p>`
-            : `<p class="wifi-hint">Сеть без пароля: Настройки → Wi-Fi → «${escapeHtml(business.wifi_name)}».</p>`}
+            : `<p class="wifi-hint">Откройте Настройки → Wi-Fi и выберите сеть «${escapeHtml(business.wifi_name)}». Если откроется страница входа — введите номер телефона и код из SMS. Если страница не открылась сама, зайдите в браузере на любой сайт.</p>`}
         </div>
       </details>`;
 }
