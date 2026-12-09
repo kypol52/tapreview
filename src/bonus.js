@@ -172,7 +172,7 @@ export async function handleBonus(request, env) {
     const rows = await db(
       env,
       `businesses?slug=eq.${encodeURIComponent(slug)}&is_active=eq.true` +
-        `&select=id,slug,name,discount_text,paid_until,theme,design,${BONUS_COLUMNS}&limit=1`
+        `&select=id,slug,name,discount_text,paid_until,theme,design,${BONUS_COLUMNS},wheel_prize_rules,wheel_prize_every,wheel_prize_label&limit=1`
     );
     const business = rows[0];
     if (!business || isExpired(business.paid_until) || !bonusEnabled(business) || !has(business, "gifts")) {
@@ -231,7 +231,7 @@ export async function handleBonus(request, env) {
     // VIP-гость (миграция 032) — VIP-подарок вместо колеса (приз за штампы важнее).
     const reward = stamps !== null && stamps >= business.stamps_goal;
     const vip = !reward && vipOn(business) && (await visitCount(env, business, visitorKey)) >= business.vip_visits;
-    const index = reward || vip ? -1 : pickWeighted(prizes);
+    const index = reward || vip ? -1 : pickRandomPrize(business, prizes);
     const wheel = business.bonus_mode === "wheel" && index >= 0 ? { prizes, index } : null;
     const prizeLabel = reward ? String(business.stamps_prize).slice(0, 60) : vip ? String(business.vip_gift).slice(0, 60) : prizes[index].label;
 
@@ -409,6 +409,23 @@ function codeDates(business, { noDelay = false, validDays } = {}) {
   const validFrom = delayed ? dayStart + business.bonus_from_days * DAY : now;
   const validUntil = (delayed ? validFrom : dayStart) + (validDays || business.bonus_valid_days || 14) * DAY;
   return { validFrom, validUntil };
+}
+
+// Призы из правил «каждые N вращений» (миграция 055) выпадают только по правилу — на N-м вращении
+// их подставляет база (issue_wheel_gift). В обычных вращениях они остаются на колесе, но не разыгрываются.
+// Правила читаются так же, как в базе: wheel_prize_rules, а если его нет — старое одиночное правило.
+export function ruleLabels(business) {
+  const rules = Array.isArray(business.wheel_prize_rules)
+    ? business.wheel_prize_rules
+    : business.wheel_prize_every ? [{ every: business.wheel_prize_every, label: business.wheel_prize_label }] : [];
+  return new Set(rules.filter((r) => r && Number(r.every) > 0 && r.label).map((r) => String(r.label)));
+}
+
+export function pickRandomPrize(business, prizes) {
+  const ruled = ruleLabels(business);
+  const pool = prizes.map((p, i) => ({ weight: p.weight, label: p.label, i })).filter((p) => !ruled.has(p.label));
+  if (!pool.length) return pickWeighted(prizes); // все призы под правилами — крутим как раньше
+  return pool[pickWeighted(pool)].i;
 }
 
 function pickWeighted(prizes) {
@@ -687,7 +704,7 @@ function resultPage(business, c, { repeat, backUrl, wheel = null, stamps = null,
 function previewPage(business) {
   const prizes = prizesOf(business);
   if (business.bonus_mode !== "wheel") return infoPage(404, "Предпросмотр есть только у колеса подарков");
-  const index = pickWeighted(prizes);
+  const index = pickRandomPrize(business, prizes);
   const p = prizes[index];
   const { validFrom, validUntil } = codeDates(business, { validDays: p.valid_days || undefined });
   const c = {
