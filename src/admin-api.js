@@ -933,6 +933,7 @@ function cleanBonus(input) {
     return out;
   });
   const activePrizes = cleanPrizes.filter((p) => p.active);
+  activePrizes.all = cleanPrizes;
   if (mode === "wheel" && activePrizes.length < 2) throw new HttpError(400, "Для колеса нужно хотя бы 2 включённых приза");
   if (mode === "fixed" && !cleanText(input.discount_text, 120, "Подарок")) {
     throw new HttpError(400, "Напишите, какой подарок получает гость");
@@ -1000,14 +1001,25 @@ function cleanBonus(input) {
   };
 }
 
+// Есть ли приз с таким названием среди всех (включая выключенные) — для понятной ошибки в правиле
+function prizeLabels(activePrizes, label) {
+  return (activePrizes.all || []).some((item) => item.label === label);
+}
+
 function cleanWheelRule(value, prize, activePrizes, int, name) {
   const every = typeof value === "number" || typeof value === "string"
     ? int(value, 1, 1000000, `${name} — интервал подарка`, null)
     : null;
   if (!every) throw new HttpError(400, `${name} — укажите интервал подарка`);
   const label = typeof prize === "string" ? cleanText(prize, 30, `${name} — гарантированный подарок`) : "";
-  if (activePrizes.filter((item) => item.label === label).length !== 1) {
-    throw new HttpError(400, `${name} — выберите включённый подарок с уникальным названием`);
+  const same = activePrizes.filter((item) => item.label === label).length;
+  if (same !== 1) {
+    // Понятная причина: приз выключен, переименован (в правиле старое название) или два приза с одним названием
+    const why = !label ? "выберите подарок"
+      : same > 1 ? `на колесе несколько включённых призов «${label}» — переименуйте один из них`
+      : prizeLabels(activePrizes, label, true) ? `приз «${label}» выключен — включите его или удалите правило`
+      : `приза «${label}» нет на колесе (переименован?) — выберите подарок в правиле заново`;
+    throw new HttpError(400, `${name} — ${why}`);
   }
   return { every, label };
 }
