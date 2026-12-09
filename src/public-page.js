@@ -1813,24 +1813,32 @@ ${extraCss}
     .tr-loading {
       position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 100;
       pointer-events: none; padding: 16px 24px; border-radius: 16px; text-align: center;
-      background: #fff; box-shadow: 0 2px 12px #0002;
-      color: #9aa6a1; font: 700 28px/1.25 system-ui, sans-serif;
+      background: rgba(14, 18, 16, 0.88); border: 1px solid #ffffff1a; box-shadow: 0 6px 28px #0006;
+      -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+      color: #5b6862; font: 700 28px/1.25 system-ui, sans-serif;
     }
     .tr-loading span { position: relative; }
-    .tr-loading small { display: block; margin-top: 4px; color: #49584f; font: 400 14px/1.4 system-ui, sans-serif; white-space: nowrap; }
+    .tr-loading small { display: block; margin-top: 4px; color: #c7d0cb; font: 400 14px/1.4 system-ui, sans-serif; white-space: nowrap; }
     .tr-loading span::after {
-      content: "TapReview"; position: absolute; inset: 0; color: #107549;
+      content: "TapReview"; position: absolute; inset: 0; color: #34c77b;
       clip-path: inset(0 calc(100% - var(--loaded, 0%)) 0 0);
       transition: clip-path 180ms ease-out;
     }
-    @media (prefers-reduced-motion: reduce) { .tr-loading span::after { transition: none; } }
+    .tr-loadbar {
+      position: fixed; top: 0; left: 0; width: 100%; height: 3px; z-index: 100; pointer-events: none;
+      background: #34c77b; box-shadow: 0 0 8px #34c77b99;
+      transform-origin: 0 50%; transform: scaleX(var(--p, 0)); transition: transform 180ms ease-out;
+    }
+    @media (prefers-reduced-motion: reduce) { .tr-loading span::after, .tr-loadbar { transition: none; } }
   </style>
 </head>
 <body>
-  ${loadingIndicator ? `<div hidden class="tr-loading" role="status"><span aria-hidden="true">TapReview</span><small>Загружаем страницу…</small></div>
+  ${loadingIndicator ? `<div hidden class="tr-loading" role="status"><span aria-hidden="true">TapReview</span><small>Загружаем страницу…</small></div><div hidden class="tr-loadbar"></div>
   <script nonce="${nonce}">(() => {
     const badge = document.querySelector(".tr-loading");
+    const bar = document.querySelector(".tr-loadbar");
     let progress = 0;
+    let shown = false;
     function update() {
       const images = Array.from(document.images).filter(image => image.loading !== "lazy");
       const parsed = document.readyState !== "loading";
@@ -1838,10 +1846,15 @@ ${extraCss}
       const ready = images.filter(image => image.complete).length + Number(parsed) + Number(parsed && fontsReady);
       progress = Math.max(progress, Math.round(100 * ready / (images.length + 3)));
       badge.style.setProperty("--loaded", progress + "%");
+      bar.style.setProperty("--p", progress / 100);
+      if (!shown) return;
+      // Пока страница не пришла — плашка по центру; текст уже на экране — только полоска сверху
+      badge.hidden = parsed;
+      bar.hidden = !parsed;
     }
     const delay = setTimeout(() => {
+      shown = true;
       update();
-      badge.hidden = false;
       document.addEventListener("load", update, true);
       document.addEventListener("error", update, true);
       document.addEventListener("DOMContentLoaded", update);
@@ -1856,11 +1869,12 @@ ${extraCss}
     }
     window.addEventListener("load", () => {
       stop();
-      if (badge.hidden) return;
+      if (badge.hidden && bar.hidden) return;
       badge.style.setProperty("--loaded", "100%");
-      setTimeout(() => { badge.hidden = true; }, 200);
+      bar.style.setProperty("--p", 1);
+      setTimeout(() => { badge.hidden = true; bar.hidden = true; }, 220);
     }, { once: true });
-    window.addEventListener("pagehide", () => { stop(); badge.hidden = true; }, { once: true });
+    window.addEventListener("pagehide", () => { stop(); badge.hidden = true; bar.hidden = true; }, { once: true });
   })();</script>` : ""}
   <main class="card">
     ${body}
